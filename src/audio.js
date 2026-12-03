@@ -27,18 +27,19 @@ class FeedbackEngine {
   }
 
   vibrate(pattern) {
-    if (!this.hapticsEnabled) return;
+    if (!this.hapticsEnabled) return false;
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       try {
-        navigator.vibrate(pattern);
+        return Boolean(navigator.vibrate(pattern));
       } catch {
-        // Ignore on unsupported browsers
+        return false;
       }
     }
+    return false;
   }
 
   playPickup() {
-    this.vibrate(8);
+    this.vibrate(22);
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -56,11 +57,11 @@ class FeedbackEngine {
   }
 
   playLineupTick() {
-    this.vibrate(10);
+    this.vibrate(25);
   }
 
   playPlace() {
-    this.vibrate(16);
+    this.vibrate(40);
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -78,8 +79,8 @@ class FeedbackEngine {
   }
 
   playClear(comboCount = 1, streak = 1) {
-    // Crisp haptic burst simultaneous with sparkle & points popup
-    this.vibrate(comboCount > 1 ? [24, 30, 36] : [20, 22, 24]);
+    // Strong haptic burst simultaneous with sparkle & points popup
+    this.vibrate(comboCount > 1 ? [55, 35, 65, 35, 95] : [48, 36, 75]);
     const ctx = this.ensureContext();
     if (!ctx) return;
 

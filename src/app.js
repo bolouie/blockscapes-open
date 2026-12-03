@@ -55,6 +55,8 @@ const playAgainBtn = document.getElementById('play-again-btn');
 
 const settingsModal = document.getElementById('settings-modal');
 const hapticsToggle = document.getElementById('haptics-toggle');
+const hapticsStatusEl = document.getElementById('haptics-status');
+const testHapticsBtn = document.getElementById('test-haptics-btn');
 const soundToggle = document.getElementById('sound-toggle');
 const installBtn = document.getElementById('install-btn');
 const closeSettingsBtn = document.getElementById('close-settings-btn');
@@ -685,7 +687,20 @@ hapticsToggle.addEventListener('change', () => {
   store.hapticsEnabled = hapticsToggle.checked;
   saveStorage(store);
   applyPreferences();
-  if (store.hapticsEnabled) feedback.vibrate(15);
+  if (store.hapticsEnabled) feedback.vibrate(40);
+});
+
+testHapticsBtn.addEventListener('click', () => {
+  const ok = feedback.vibrate([45, 35, 75]);
+  if (!('vibrate' in navigator)) {
+    hapticsStatusEl.textContent = 'Browser does not support Vibration API (try Chrome)';
+  } else if (!store.hapticsEnabled) {
+    hapticsStatusEl.textContent = 'Enable Vibration Haptics above first';
+  } else if (ok) {
+    hapticsStatusEl.textContent = 'Pulse sent! Check S23 Touch Vibration if unfelt';
+  } else {
+    hapticsStatusEl.textContent = 'Blocked by browser/Power Saving mode';
+  }
 });
 
 restartBtn.addEventListener('click', () => {

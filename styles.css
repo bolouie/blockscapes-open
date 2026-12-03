@@ -20,6 +20,10 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   margin: 0;
@@ -112,11 +116,11 @@ body {
   max-width: 460px;
   height: 100dvh;
   margin: 0 auto;
-  padding: max(10px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+  padding: max(10px, env(safe-area-inset-top)) 12px max(54px, calc(48px + env(safe-area-inset-bottom)));
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
 }
 
 /* Top Bar */
@@ -312,7 +316,7 @@ body {
 
 .board-frame {
   position: relative;
-  width: min(94vw, 424px, 49dvh);
+  width: min(92vw, 412px, 46dvh);
   aspect-ratio: 1 / 1;
   padding: 6px;
   border-radius: 16px;
@@ -485,7 +489,7 @@ body {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
-  height: clamp(100px, 14.5dvh, 128px);
+  height: clamp(92px, 13.5dvh, 120px);
   padding: 8px 10px;
   border-radius: 16px;
   background: var(--frost-tray);

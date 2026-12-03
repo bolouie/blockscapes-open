@@ -1,4 +1,4 @@
-const CACHE_NAME = 'blockscapes-open-v2';
+const CACHE_NAME = 'blockscapes-open-v3';
 
 const ASSETS = [
   './',
