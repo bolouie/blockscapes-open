@@ -11,24 +11,64 @@ export const RETAIN_MIN_SCORE = 200;
 export const ROTATES_PER_GAME = 3;
 export const MAGNETS_PER_GAME = 2;
 
+// Coin economy & tightened Blockscapes-like scoring
+export const SCORE_MILESTONE_STEP = 1000;
+export const COINS_PER_1000_MILESTONE = 25;
+export const COIN_BLOCK_REWARD = 5;
+export const EXTRA_ROTATE_COST = 35;
+export const EXTRA_MAGNET_COST = 50;
+
 /**
- * Creates an empty 8x8 board. Each cell holds 0 (empty) or 1..4 wood tone variant.
+ * Creates an empty 8x8 board.
+ * Cell values:
+ *   0 = empty
+ *   1..4 = wooden tile tone
+ *   101..104 = wooden tile tone carrying a Coin emblem (+5 coins on clear)
  */
 export function createEmptyBoard(size = GRID_SIZE) {
   return Array.from({ length: size }, () => Array(size).fill(0));
+}
+
+export function isCoinCellValue(val) {
+  return val >= 100;
+}
+
+export function getCellGrain(val) {
+  if (!val) return 0;
+  return val >= 100 ? val - 100 : val;
+}
+
+export function encodeBoardCell(grain, hasCoin = false) {
+  const g = Math.max(1, Math.min(4, grain || 1));
+  return hasCoin ? 100 + g : g;
 }
 
 export function cloneBoard(board) {
   return board.map((row) => row.slice());
 }
 
+function countBoardCoinCells(board) {
+  let count = 0;
+  for (let r = 0; r < board.length; r++) {
+    for (let c = 0; c < board[r].length; c++) {
+      if (isCoinCellValue(board[r][c])) count++;
+    }
+  }
+  return count;
+}
+
 /**
- * Deals 3 wooden pieces, each block having a natural wood tone (1..4).
+ * Deals 3 wooden pieces, scaled by current score.
+ * Occasionally attaches a Coin emblem to one block if board coin count < 2.
  */
-export function dealTray(rng = Math.random) {
-  return [0, 1, 2].map(() => {
-    const piece = pickRandomPiece(rng);
+export function dealTray(rng = Math.random, score = 0, existingBoardCoins = 0) {
+  const canSpawnCoin = existingBoardCoins < 2 && rng() < 0.34;
+  const coinSlot = canSpawnCoin ? Math.floor(rng() * 3) : -1;
+
+  return [0, 1, 2].map((slotIdx) => {
+    const piece = pickRandomPiece(rng, score);
     const grains = piece.cells.map(() => Math.floor(rng() * 4) + 1);
+    const coinIndex = slotIdx === coinSlot ? Math.floor(rng() * piece.cells.length) : -1;
     return {
       id: piece.id,
       cells: piece.cells.map(([r, c]) => [r, c]),
@@ -36,6 +76,7 @@ export function dealTray(rng = Math.random) {
       cols: piece.cols,
       size: piece.size,
       grains,
+      coinIndex,
     };
   });
 }
@@ -51,6 +92,7 @@ export function resolveTrayPiece(entry) {
       rows: entry.rows ?? Math.max(...entry.cells.map(([r]) => r)) + 1,
       cols: entry.cols ?? Math.max(...entry.cells.map(([, c]) => c)) + 1,
       size: entry.size ?? entry.cells.length,
+      coinIndex: typeof entry.coinIndex === 'number' ? entry.coinIndex : -1,
     };
   }
   const def = PIECE_MAP[entry.id];
@@ -59,6 +101,7 @@ export function resolveTrayPiece(entry) {
   return {
     ...def,
     grains: def.cells.map(() => g),
+    coinIndex: -1,
   };
 }
 
@@ -68,12 +111,13 @@ export function createGameState(
 ) {
   return {
     board: createEmptyBoard(GRID_SIZE),
-    tray: dealTray(rng),
+    tray: dealTray(rng, 0, 0),
     score: 0,
     bestScore,
     streak: 0,
     totalClearedLines: 0,
     moves: 0,
+    lastMilestoneRewarded: 0,
     powerupsUnlocked,
     rotatesLeft: powerupsUnlocked ? ROTATES_PER_GAME : 0,
     magnetsLeft: powerupsUnlocked ? MAGNETS_PER_GAME : 0,
@@ -82,9 +126,6 @@ export function createGameState(
   };
 }
 
-/**
- * Checks whether a piece can be placed with its top-left bounding box at (row, col).
- */
 export function canPlacePiece(board, piece, row, col) {
   if (!piece) return false;
   const size = board.length;
@@ -97,9 +138,6 @@ export function canPlacePiece(board, piece, row, col) {
   return true;
 }
 
-/**
- * Checks whether a piece fits anywhere on the board in its current orientation.
- */
 export function hasAnyValidMove(board, piece) {
   if (!piece) return false;
   const size = board.length;
@@ -113,19 +151,12 @@ export function hasAnyValidMove(board, piece) {
   return false;
 }
 
-/**
- * Returns true if none of the remaining non-null tray pieces fit on the board as-is.
- */
 export function hasNoMovesAsIs(board, tray) {
   const remaining = tray.filter(Boolean);
   if (remaining.length === 0) return false;
   return remaining.every((entry) => !hasAnyValidMove(board, resolveTrayPiece(entry)));
 }
 
-/**
- * Computes which rows and columns would clear if `piece` were placed at (row, col).
- * Individual 8x8 squares only — rows and columns clear, no 3x3 sub-boxes.
- */
 export function findPotentialClears(board, piece, row, col) {
   const size = board.length;
   const placedSet = new Set();
@@ -178,7 +209,6 @@ function evaluateEndState(board, tray, powerupsUnlocked, rotatesLeft, magnetsLef
 
   const hasCharges = powerupsUnlocked && (rotatesLeft > 0 || magnetsLeft > 0);
   if (hasCharges) {
-    // Give the player a chance to use Rotate or Magnet before conceding
     return { stuckNeedsPowerup: true, gameOver: false, lostPowerups: false, nextUnlocked: powerupsUnlocked };
   }
 
@@ -192,8 +222,24 @@ function evaluateEndState(board, tray, powerupsUnlocked, rotatesLeft, magnetsLef
 }
 
 /**
- * Places tray[trayIndex] at (row, col), clears completed lines, updates score/streak,
- * checks 500-pt power-up unlock & game-over conditions.
+ * Tighter Blockscapes scoring:
+ * - +1 per placed cell
+ * - 1 line = +10, 2 lines = +30, 3 lines = +55, 4+ lines = +85+
+ * - Modest streak bonus: +3 * (streak - 1), capped at +12
+ */
+function calculateTurnPoints(pieceSize, comboCount, streak) {
+  if (comboCount <= 0) return pieceSize;
+  const lineTable = [0, 10, 30, 55, 85];
+  const baseClear = comboCount < lineTable.length
+    ? lineTable[comboCount]
+    : 85 + (comboCount - 4) * 30;
+  const streakBonus = Math.min(12, Math.max(0, streak - 1) * 3);
+  return pieceSize + baseClear + streakBonus;
+}
+
+/**
+ * Places tray[trayIndex] at (row, col), clears completed lines, collects Coin Blocks,
+ * awards 1,000-pt milestone coins, checks 500-pt power-up unlock & game-over conditions.
  */
 export function placePiece(state, trayIndex, row, col, rng = Math.random) {
   if (state.gameOver) return null;
@@ -205,7 +251,8 @@ export function placePiece(state, trayIndex, row, col, rng = Math.random) {
   piece.cells.forEach(([dr, dc], idx) => {
     const r = row + dr;
     const c = col + dc;
-    nextBoard[r][c] = piece.grains[idx] || 1;
+    const hasCoin = idx === piece.coinIndex;
+    nextBoard[r][c] = encodeBoardCell(piece.grains[idx] || 1, hasCoin);
     placedCells.push([r, c]);
   });
 
@@ -213,25 +260,30 @@ export function placePiece(state, trayIndex, row, col, rng = Math.random) {
   const comboCount = clears.rows.length + clears.cols.length;
 
   const clearedCellCoords = [];
+  let coinBlocksCleared = 0;
   for (const key of clears.clearedCells) {
     const [r, c] = key.split(',').map(Number);
+    if (isCoinCellValue(nextBoard[r][c])) {
+      coinBlocksCleared++;
+    }
     nextBoard[r][c] = 0;
     clearedCellCoords.push([r, c]);
   }
 
   const nextStreak = comboCount > 0 ? state.streak + 1 : 0;
-
-  let clearPoints = 0;
-  if (comboCount > 0) {
-    const basePerLine = state.board.length * 2;
-    const comboMultiplier = comboCount === 1 ? 1 : comboCount * 1.5;
-    const streakBonus = (nextStreak - 1) * 6;
-    clearPoints = Math.round(comboCount * basePerLine * comboMultiplier + streakBonus);
-  }
-  const pointsEarned = piece.size + clearPoints;
+  const pointsEarned = calculateTurnPoints(piece.size, comboCount, nextStreak);
   const nextScore = state.score + pointsEarned;
   const isNewBest = nextScore > state.bestScore;
   const nextBest = Math.max(state.bestScore, nextScore);
+
+  // Coin earnings: Coin Blocks (+5 each) + multi-line combo (+1/+3) + 1000-pt milestones (+25 each)
+  const comboCoins = comboCount >= 3 ? 3 : comboCount === 2 ? 1 : 0;
+  const blockCoins = coinBlocksCleared * COIN_BLOCK_REWARD;
+  const prevMilestone = state.lastMilestoneRewarded || 0;
+  const currentMilestone = Math.floor(nextScore / SCORE_MILESTONE_STEP) * SCORE_MILESTONE_STEP;
+  const milestonesCrossed = Math.max(0, (currentMilestone - prevMilestone) / SCORE_MILESTONE_STEP);
+  const milestoneCoins = milestonesCrossed * COINS_PER_1000_MILESTONE;
+  const coinsEarned = blockCoins + comboCoins + milestoneCoins;
 
   let powerupsUnlocked = state.powerupsUnlocked;
   let rotatesLeft = state.rotatesLeft;
@@ -248,7 +300,9 @@ export function placePiece(state, trayIndex, row, col, rng = Math.random) {
   const nextTray = state.tray.slice();
   nextTray[trayIndex] = null;
   const dealtNewTray = nextTray.every((item) => item === null);
-  const finalTray = dealtNewTray ? dealTray(rng) : nextTray;
+  const finalTray = dealtNewTray
+    ? dealTray(rng, nextScore, countBoardCoinCells(nextBoard))
+    : nextTray;
 
   const end = evaluateEndState(
     nextBoard,
@@ -268,6 +322,7 @@ export function placePiece(state, trayIndex, row, col, rng = Math.random) {
     streak: nextStreak,
     totalClearedLines: state.totalClearedLines + comboCount,
     moves: state.moves + 1,
+    lastMilestoneRewarded: Math.max(prevMilestone, currentMilestone),
     powerupsUnlocked: end.nextUnlocked,
     rotatesLeft,
     magnetsLeft,
@@ -285,6 +340,12 @@ export function placePiece(state, trayIndex, row, col, rng = Math.random) {
       comboCount,
       streak: nextStreak,
       pointsEarned,
+      coinsEarned,
+      blockCoins,
+      comboCoins,
+      milestoneCoins,
+      milestonesCrossed,
+      coinBlocksCleared,
       dealtNewTray,
       isNewBest,
       justUnlockedPowerups,
@@ -295,9 +356,6 @@ export function placePiece(state, trayIndex, row, col, rng = Math.random) {
   };
 }
 
-/**
- * Uses 1 Rotate charge to rotate a tray piece 90° clockwise.
- */
 export function rotateTraySlot(state, slotIndex) {
   if (state.gameOver || !state.powerupsUnlocked || state.rotatesLeft <= 0) {
     return { ok: false, reason: 'unavailable' };
@@ -336,9 +394,6 @@ export function rotateTraySlot(state, slotIndex) {
   };
 }
 
-/**
- * Returns the 3x3 cell coordinates affected by a Magnet tap at (centerRow, centerCol).
- */
 export function getMagnetTargetCells(board, centerRow, centerCol) {
   const size = board.length;
   const targets = [];
@@ -354,9 +409,6 @@ export function getMagnetTargetCells(board, centerRow, centerCol) {
   return targets;
 }
 
-/**
- * Uses 1 Magnet charge to pull and clear all filled blocks in a 3x3 area around (centerRow, centerCol).
- */
 export function applyMagnet(state, centerRow, centerCol) {
   if (state.gameOver || !state.powerupsUnlocked || state.magnetsLeft <= 0) {
     return { ok: false, reason: 'unavailable' };
@@ -369,7 +421,9 @@ export function applyMagnet(state, centerRow, centerCol) {
   }
 
   const nextBoard = cloneBoard(state.board);
+  let coinBlocksCleared = 0;
   for (const [r, c] of filledTargets) {
+    if (isCoinCellValue(nextBoard[r][c])) coinBlocksCleared++;
     nextBoard[r][c] = 0;
   }
 
@@ -377,6 +431,12 @@ export function applyMagnet(state, centerRow, centerCol) {
   const nextScore = state.score + pointsEarned;
   const nextBest = Math.max(state.bestScore, nextScore);
   const magnetsLeft = state.magnetsLeft - 1;
+
+  const prevMilestone = state.lastMilestoneRewarded || 0;
+  const currentMilestone = Math.floor(nextScore / SCORE_MILESTONE_STEP) * SCORE_MILESTONE_STEP;
+  const milestoneCoins =
+    Math.max(0, (currentMilestone - prevMilestone) / SCORE_MILESTONE_STEP) * COINS_PER_1000_MILESTONE;
+  const coinsEarned = coinBlocksCleared * COIN_BLOCK_REWARD + milestoneCoins;
 
   const end = evaluateEndState(
     nextBoard,
@@ -394,6 +454,7 @@ export function applyMagnet(state, centerRow, centerCol) {
       board: nextBoard,
       score: nextScore,
       bestScore: nextBest,
+      lastMilestoneRewarded: Math.max(prevMilestone, currentMilestone),
       magnetsLeft,
       powerupsUnlocked: end.nextUnlocked,
       stuckNeedsPowerup: end.stuckNeedsPowerup,
@@ -402,6 +463,7 @@ export function applyMagnet(state, centerRow, centerCol) {
     result: {
       clearedCellCoords: filledTargets,
       pointsEarned,
+      coinsEarned,
       lostPowerups: end.lostPowerups,
       gameOver: end.gameOver,
     },
@@ -409,8 +471,31 @@ export function applyMagnet(state, centerRow, centerCol) {
 }
 
 /**
- * Explicitly ends a stuck game when the player declines to use remaining power-ups.
+ * Purchases +1 Rotate or +1 Magnet charge using coins once power-ups are unlocked.
  */
+export function buyPowerupCharge(state, coins, kind) {
+  if (!state.powerupsUnlocked || state.gameOver) {
+    return { ok: false, reason: 'locked' };
+  }
+  const cost = kind === 'rotate' ? EXTRA_ROTATE_COST : EXTRA_MAGNET_COST;
+  if (coins < cost) {
+    return { ok: false, reason: 'insufficient_coins', cost };
+  }
+
+  const nextState = {
+    ...state,
+    rotatesLeft: kind === 'rotate' ? state.rotatesLeft + 1 : state.rotatesLeft,
+    magnetsLeft: kind === 'magnet' ? state.magnetsLeft + 1 : state.magnetsLeft,
+  };
+
+  return {
+    ok: true,
+    cost,
+    coins: coins - cost,
+    state: nextState,
+  };
+}
+
 export function concedeStuckGame(state) {
   const lostPowerups = state.powerupsUnlocked && state.score < RETAIN_MIN_SCORE;
   return {

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#1e88e5" />
+  <meta name="theme-color" content="#0c7ae0" id="theme-color-meta" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="description" content="Open-source, 100% ad-free wooden block puzzle inspired by Blockscapes." />
@@ -13,40 +13,60 @@
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
-<body>
-  <!-- Scenic Sky & Ocean Background -->
+<body data-wallpaper="coast" data-material="timber">
+  <!-- Scenic Multi-Wallpaper Backdrop -->
   <div class="scenic-bg" aria-hidden="true">
     <div class="sky-layer">
-      <div class="cloud cloud-1"></div>
-      <div class="cloud cloud-2"></div>
-      <div class="cloud cloud-3"></div>
+      <div class="sun-glow"></div>
+      <div class="aurora-ribbon aurora-1"></div>
+      <div class="aurora-ribbon aurora-2"></div>
+      <div class="stars-layer"></div>
+      <svg class="clouds-svg" viewBox="0 0 400 320" preserveAspectRatio="none">
+        <defs>
+          <radialGradient id="cloudGrad" cx="45%" cy="35%" r="65%">
+            <stop offset="0%" stop-color="rgba(255,255,255,0.96)" />
+            <stop offset="65%" stop-color="rgba(236,248,255,0.78)" />
+            <stop offset="100%" stop-color="rgba(220,242,255,0)" />
+          </radialGradient>
+        </defs>
+        <ellipse cx="345" cy="48" rx="125" ry="72" fill="url(#cloudGrad)" />
+        <ellipse cx="380" cy="140" rx="115" ry="88" fill="url(#cloudGrad)" />
+        <ellipse cx="260" cy="210" rx="145" ry="68" fill="url(#cloudGrad)" opacity="0.65" />
+        <ellipse cx="55" cy="255" rx="140" ry="58" fill="url(#cloudGrad)" opacity="0.55" />
+      </svg>
+      <svg class="birds-svg" viewBox="0 0 120 50">
+        <path d="M12 24 Q18 16 24 22 Q30 16 36 24" fill="none" stroke="rgba(16,44,74,0.45)" stroke-width="2" stroke-linecap="round" />
+        <path d="M48 12 Q52 7 56 11 Q60 7 64 12" fill="none" stroke="rgba(16,44,74,0.35)" stroke-width="1.6" stroke-linecap="round" />
+      </svg>
+      <svg class="horizon-svg" viewBox="0 0 400 130" preserveAspectRatio="none">
+        <path class="ridge-back" d="M0 130 L0 85 L68 38 L138 78 L212 22 L292 72 L355 42 L400 76 L400 130 Z" />
+        <path class="ridge-front" d="M0 130 L0 98 L85 68 L175 102 L265 62 L342 94 L400 72 L400 130 Z" />
+      </svg>
+      <div class="sakura-petals">
+        <span></span><span></span><span></span><span></span><span></span><span></span>
+      </div>
     </div>
     <div class="ocean-layer">
       <div class="ocean-shimmer"></div>
     </div>
   </div>
 
-  <main class="app">
+  <!-- HOME SCREEN -->
+  <section id="home-view" class="screen home-view">
     <header class="top-bar">
       <div class="top-left">
-        <button id="restart-btn" class="orange-btn" type="button" title="New Game" aria-label="New Game">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-            <path d="M3 3v5h5" />
-          </svg>
-        </button>
-        <button id="settings-btn" class="orange-btn" type="button" title="Settings & Rules" aria-label="Settings and Rules">
+        <button id="home-settings-btn" class="orange-btn" type="button" title="Settings & Rules" aria-label="Settings and Rules">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
             <path d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54c-.59.24-1.13.56-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.49.49 0 0 0 .12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.49.38 1.03.7 1.62.94l.36 2.54c.05.24.26.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.03-1.58zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/>
           </svg>
         </button>
-        <button id="sound-btn" class="orange-btn" type="button" title="Toggle Sound" aria-label="Toggle Sound" aria-pressed="true">
-          <svg id="sound-on-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <button id="home-sound-btn" class="orange-btn sound-toggle-btn" type="button" title="Toggle Sound" aria-label="Toggle Sound" aria-pressed="true">
+          <svg class="icon-sound-on" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" />
             <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
             <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
           </svg>
-          <svg id="sound-off-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" hidden>
+          <svg class="icon-sound-off" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" hidden>
             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" />
             <line x1="23" y1="9" x2="17" y2="15" />
             <line x1="17" y1="9" x2="23" y2="15" />
@@ -54,16 +74,125 @@
         </button>
       </div>
 
-      <button id="unlock-pill" class="unlock-pill" type="button" title="Power-Up Unlock Status">
-        <span id="unlock-pill-text">🔒 0 / 500</span>
+      <div class="top-right">
+        <button id="home-coins-btn" class="coin-pill" type="button" title="Open Shop">
+          <span class="coin-count">0</span>
+          <span class="coin-emblem">🪙</span>
+        </button>
+        <button id="home-shop-btn" class="orange-btn" type="button" title="Themes & Shop" aria-label="Themes and Shop">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 3H5a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z" fill="currentColor" />
+            <path d="M12 10v4" />
+            <path d="M12 14v7" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="home-center">
+      <!-- Wooden Plaque + Mountain Logo -->
+      <div class="logo-lockup" aria-label="Blockscapes">
+        <span class="logo-wood-plaque">BLOCK</span>
+        <span class="logo-scapes">SC<span class="logo-mountain">A</span>PES</span>
+      </div>
+
+      <!-- Pixel-Wing Monthly Best Card -->
+      <div class="home-best-wrap">
+        <div class="pixel-wing left" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+        <div class="home-best-card">
+          <div id="home-month-best-label" class="home-best-label">DECEMBER BEST</div>
+          <div id="home-best-val" class="home-best-val">0</div>
+        </div>
+        <div class="pixel-wing right" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+      </div>
+
+      <!-- Journey XP & Wallpaper Unlock Bar -->
+      <div id="journey-card" class="journey-card">
+        <div class="journey-badge" title="Total Journey XP">★</div>
+        <div class="journey-bar-wrap">
+          <div id="journey-fill" class="journey-fill" style="width: 0%"></div>
+          <span id="journey-text" class="journey-text">0 / 3,000</span>
+        </div>
+        <button id="journey-preview-btn" class="journey-preview" type="button" title="Next Wallpaper Reward">
+          <span class="journey-preview-tag">NEXT</span>
+        </button>
+      </div>
+
+      <!-- Satisfying 3D PLAY Button -->
+      <div class="play-cta-wrap">
+        <button id="play-btn" class="play-btn" type="button">
+          <span class="play-btn-label">PLAY</span>
+          <span class="play-btn-sheen" aria-hidden="true"></span>
+        </button>
+        <div id="resume-hint" class="resume-hint" hidden>Resume saved run &bull; 0 pts</div>
+      </div>
+    </div>
+
+    <!-- Clean Ad-Free Bottom Bar -->
+    <footer class="home-bottom-bar">
+      <button id="open-wallpapers-btn" class="home-nav-btn" type="button">
+        <span class="nav-ico">🖼️</span>
+        <span>Wallpapers</span>
       </button>
+      <button id="open-materials-btn" class="home-nav-btn" type="button">
+        <span class="nav-ico">🪵</span>
+        <span>Blocks</span>
+      </button>
+      <button id="open-rules-btn" class="home-nav-btn" type="button">
+        <span class="nav-ico">🏆</span>
+        <span>Guide</span>
+      </button>
+    </footer>
+  </section>
+
+  <!-- GAME SCREEN -->
+  <main id="game-view" class="screen app" hidden>
+    <header class="top-bar">
+      <div class="top-left">
+        <button id="back-home-btn" class="orange-btn" type="button" title="Back to Home" aria-label="Back to Home">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 12H5" />
+            <path d="m12 19-7-7 7-7" />
+          </svg>
+        </button>
+        <button id="restart-btn" class="orange-btn" type="button" title="New Game" aria-label="New Game">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+        </button>
+        <button id="settings-btn" class="orange-btn" type="button" title="Settings & Rules" aria-label="Settings and Rules">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+            <path d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54c-.59.24-1.13.56-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.49.49 0 0 0 .12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.49.38 1.03.7 1.62.94l.36 2.54c.05.24.26.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.03-1.58zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/>
+          </svg>
+        </button>
+        <button id="sound-btn" class="orange-btn sound-toggle-btn" type="button" title="Toggle Sound" aria-label="Toggle Sound" aria-pressed="true">
+          <svg class="icon-sound-on" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+          </svg>
+          <svg class="icon-sound-off" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" hidden>
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" />
+            <line x1="23" y1="9" x2="17" y2="15" />
+            <line x1="17" y1="9" x2="23" y2="15" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="top-right">
+        <button id="game-coins-btn" class="coin-pill" type="button" title="Open Shop">
+          <span class="coin-count">0</span>
+          <span class="coin-emblem">🪙</span>
+        </button>
+        <button id="unlock-pill" class="unlock-pill" type="button" title="Power-Up Unlock Status">
+          <span id="unlock-pill-text">🔒 0/500</span>
+        </button>
+      </div>
     </header>
 
     <!-- Pixel-Edge Score Banner -->
     <section class="score-banner-wrap" aria-label="Scoreboard">
-      <div class="pixel-wing left" aria-hidden="true">
-        <span></span><span></span><span></span><span></span><span></span>
-      </div>
+      <div class="pixel-wing left" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
       <div class="score-banner">
         <div id="score-val" class="score-value">0</div>
         <div class="best-line">
@@ -72,13 +201,10 @@
           <span id="best-val">0</span>
         </div>
       </div>
-      <div class="pixel-wing right" aria-hidden="true">
-        <span></span><span></span><span></span><span></span><span></span>
-      </div>
+      <div class="pixel-wing right" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
       <div id="streak-pill" class="streak-pill" aria-live="polite">STREAK ×2</div>
     </section>
 
-    <!-- Action Prompt / Toast Banner -->
     <div id="status-banner" class="status-banner" hidden>
       <span id="status-banner-text"></span>
       <button id="concede-btn" class="concede-btn" type="button" hidden>End Game</button>
@@ -145,33 +271,54 @@
         Score finished under 200 — Rotate &amp; Magnet locked! Reach 500 points in a game to unlock them again.
       </p>
       <button id="play-again-btn" class="primary-btn" type="button">Play Again</button>
+      <button id="gameover-home-btn" class="secondary-btn" type="button">Back to Home</button>
+    </div>
+  </div>
+
+  <!-- Themes & Coin Shop Modal -->
+  <div id="shop-modal" class="modal-backdrop" hidden>
+    <div class="modal-card shop-card" role="dialog" aria-modal="true" aria-labelledby="shop-title">
+      <div class="shop-header">
+        <h2 id="shop-title">Themes &amp; Shop</h2>
+        <span class="coin-pill static"><span class="coin-count">0</span> <span class="coin-emblem">🪙</span></span>
+      </div>
+      <div class="shop-tabs">
+        <button class="shop-tab active" data-tab="wallpapers" type="button">Wallpapers</button>
+        <button class="shop-tab" data-tab="materials" type="button">Block Styles</button>
+      </div>
+      <div id="shop-list" class="shop-list"></div>
+      <div id="shop-boosters" class="shop-boosters" hidden>
+        <button id="buy-rotate-btn" class="booster-buy-btn" type="button">+1 Rotate (35 🪙)</button>
+        <button id="buy-magnet-btn" class="booster-buy-btn" type="button">+1 Magnet (50 🪙)</button>
+      </div>
+      <button id="close-shop-btn" class="secondary-btn" type="button">Done</button>
     </div>
   </div>
 
   <!-- Settings / Rules / Install Modal -->
   <div id="settings-modal" class="modal-backdrop" hidden>
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-      <h2 id="settings-title">Blockscapes Open</h2>
+      <h2 id="settings-title">Blockscapes Guide</h2>
       <p class="modal-sub">100% ad-free, offline 8×8 wooden block puzzle.</p>
       <ul class="info-list">
-        <li><strong>Clear Lines:</strong> Fill any full horizontal row or vertical column of individual squares to clear it with sparkle points &amp; haptics.</li>
-        <li><strong>Unlock Rotate &amp; Magnet (500 pts):</strong> Reach <strong>500 points</strong> in a game to unlock Rotate (3/game) and Magnet (2/game).</li>
-        <li><strong>Keep Access (200+ pts):</strong> If you start a game with power-ups unlocked and lose below <strong>200 points</strong>, access locks again until you score 500+.</li>
+        <li><strong>Earn Coins:</strong> Get <strong>+25 🪙</strong> every 1,000 pts, <strong>+5 🪙</strong> per cleared Coin Block, and bonus coins on multi-line combos!</li>
+        <li><strong>Spend Coins:</strong> Unlock new scenic Wallpapers, Block Materials, or buy extra Rotate/Magnet charges once unlocked.</li>
+        <li><strong>Rotate &amp; Magnet:</strong> Reach <strong>500 pts</strong> in a game to unlock them; keep score <strong>200+</strong> or they re-lock on Game Over.</li>
       </ul>
       <div class="toggle-row">
         <span>Vibration Haptics</span>
         <input id="haptics-toggle" type="checkbox" checked />
       </div>
       <div class="toggle-row">
-        <span id="haptics-status" style="font-size: 0.78rem; color: var(--text-muted); font-weight: 600;">Test phone vibration</span>
-        <button id="test-haptics-btn" class="concede-btn" style="background: var(--badge-blue); border: none;" type="button">Test Pulse</button>
+        <span id="haptics-status" class="haptics-status">Test phone vibration</span>
+        <button id="test-haptics-btn" class="concede-btn test-btn" type="button">Test Pulse</button>
       </div>
       <div class="toggle-row">
         <span>Sound Effects</span>
         <input id="sound-toggle" type="checkbox" checked />
       </div>
       <button id="install-btn" class="primary-btn" type="button" hidden>Install App on Phone</button>
-      <button id="close-settings-btn" class="secondary-btn" type="button">Back to Game</button>
+      <button id="close-settings-btn" class="secondary-btn" type="button">Back</button>
     </div>
   </div>
 

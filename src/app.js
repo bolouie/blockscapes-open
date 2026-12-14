@@ -1,21 +1,58 @@
 import {
+  EXTRA_MAGNET_COST,
+  EXTRA_ROTATE_COST,
   GRID_SIZE,
   RETAIN_MIN_SCORE,
   UNLOCK_SCORE,
   applyMagnet,
+  buyPowerupCharge,
   canPlacePiece,
   concedeStuckGame,
   createGameState,
   findPotentialClears,
+  getCellGrain,
   getMagnetTargetCells,
   hasAnyValidMove,
+  isCoinCellValue,
   placePiece,
   resolveTrayPiece,
   rotateTraySlot,
 } from './engine.js';
 import { feedback } from './audio.js';
 import { isValidSavedGame, loadStorage, saveStorage } from './storage.js';
+import { applyMaterialTextures } from './textures.js';
+import {
+  MATERIAL_MAP,
+  MATERIALS,
+  WALLPAPER_MAP,
+  WALLPAPERS,
+  getNextJourneyWallpaper,
+} from './themes.js';
 
+// Screens & shared DOM
+const homeViewEl = document.getElementById('home-view');
+const gameViewEl = document.getElementById('game-view');
+const themeMetaEl = document.getElementById('theme-color-meta');
+const coinCountEls = Array.from(document.querySelectorAll('.coin-count'));
+
+// Home DOM
+const homeSettingsBtn = document.getElementById('home-settings-btn');
+const homeSoundBtn = document.getElementById('home-sound-btn');
+const homeCoinsBtn = document.getElementById('home-coins-btn');
+const homeShopBtn = document.getElementById('home-shop-btn');
+const homeMonthBestLabelEl = document.getElementById('home-month-best-label');
+const homeBestValEl = document.getElementById('home-best-val');
+const journeyFillEl = document.getElementById('journey-fill');
+const journeyTextEl = document.getElementById('journey-text');
+const journeyPreviewBtn = document.getElementById('journey-preview-btn');
+const playBtn = document.getElementById('play-btn');
+const resumeHintEl = document.getElementById('resume-hint');
+const openWallpapersBtn = document.getElementById('open-wallpapers-btn');
+const openMaterialsBtn = document.getElementById('open-materials-btn');
+const openRulesBtn = document.getElementById('open-rules-btn');
+
+// Game DOM
+const backHomeBtn = document.getElementById('back-home-btn');
 const boardGridEl = document.getElementById('board-grid');
 const boardFrameEl = document.getElementById('board-frame');
 const sparkleLayerEl = document.getElementById('sparkle-layer');
@@ -30,6 +67,7 @@ const monthLabelEl = document.getElementById('month-label');
 const streakPillEl = document.getElementById('streak-pill');
 const unlockPillEl = document.getElementById('unlock-pill');
 const unlockPillTextEl = document.getElementById('unlock-pill-text');
+const gameCoinsBtn = document.getElementById('game-coins-btn');
 
 const statusBannerEl = document.getElementById('status-banner');
 const statusBannerTextEl = document.getElementById('status-banner-text');
@@ -38,20 +76,28 @@ const concedeBtn = document.getElementById('concede-btn');
 const restartBtn = document.getElementById('restart-btn');
 const settingsBtn = document.getElementById('settings-btn');
 const soundBtn = document.getElementById('sound-btn');
-const soundOnIcon = document.getElementById('sound-on-icon');
-const soundOffIcon = document.getElementById('sound-off-icon');
 
 const rotateBtn = document.getElementById('rotate-btn');
 const rotateBadgeEl = document.getElementById('rotate-badge');
 const magnetBtn = document.getElementById('magnet-btn');
 const magnetBadgeEl = document.getElementById('magnet-badge');
 
+// Modals
 const gameOverModal = document.getElementById('gameover-modal');
 const gameOverSubEl = document.getElementById('gameover-sub');
 const finalScoreEl = document.getElementById('final-score');
 const finalBestEl = document.getElementById('final-best');
 const powerupLossNoteEl = document.getElementById('powerup-loss-note');
 const playAgainBtn = document.getElementById('play-again-btn');
+const gameOverHomeBtn = document.getElementById('gameover-home-btn');
+
+const shopModal = document.getElementById('shop-modal');
+const shopTabEls = Array.from(document.querySelectorAll('.shop-tab'));
+const shopListEl = document.getElementById('shop-list');
+const shopBoostersEl = document.getElementById('shop-boosters');
+const buyRotateBtn = document.getElementById('buy-rotate-btn');
+const buyMagnetBtn = document.getElementById('buy-magnet-btn');
+const closeShopBtn = document.getElementById('close-shop-btn');
 
 const settingsModal = document.getElementById('settings-modal');
 const hapticsToggle = document.getElementById('haptics-toggle');
@@ -65,7 +111,9 @@ let store = loadStorage();
 let state = initState();
 let cellEls = [];
 let dragState = null;
-let activePowerup = null; // null | 'rotate' | 'magnet'
+let activePowerup = null;
+let activeShopTab = 'wallpapers';
+let currentView = 'home'; // 'home' | 'game'
 let deferredInstallPrompt = null;
 let isAnimatingClear = false;
 let toastTimer = null;
@@ -91,21 +139,101 @@ function persistState() {
   saveStorage(store);
 }
 
+function applyThemeSelection() {
+  const wp = WALLPAPER_MAP[store.activeWallpaper] || WALLPAPERS[0];
+  const mat = MATERIAL_MAP[store.activeMaterial] || MATERIALS[0];
+  document.body.setAttribute('data-wallpaper', wp.id);
+  document.body.setAttribute('data-material', mat.id);
+  themeMetaEl.setAttribute('content', wp.themeColor);
+  applyMaterialTextures(mat.id);
+}
+
 function applyPreferences() {
   feedback.setPreferences({
     soundEnabled: store.soundEnabled,
     hapticsEnabled: store.hapticsEnabled,
   });
-  soundBtn.setAttribute('aria-pressed', String(store.soundEnabled));
-  soundOnIcon.hidden = !store.soundEnabled;
-  soundOffIcon.hidden = store.soundEnabled;
+  document.querySelectorAll('.sound-toggle-btn').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(store.soundEnabled));
+    const onIcon = btn.querySelector('.icon-sound-on');
+    const offIcon = btn.querySelector('.icon-sound-off');
+    if (onIcon) onIcon.hidden = !store.soundEnabled;
+    if (offIcon) offIcon.hidden = store.soundEnabled;
+  });
   soundToggle.checked = store.soundEnabled;
   hapticsToggle.checked = store.hapticsEnabled;
 }
 
-function setMonthLabel() {
-  const months = ['JAN.', 'FEB.', 'MAR.', 'APR.', 'MAY', 'JUN.', 'JUL.', 'AUG.', 'SEP.', 'OCT.', 'NOV.', 'DEC.'];
-  monthLabelEl.textContent = months[new Date().getMonth()];
+function setMonthLabels() {
+  const shortMonths = ['JAN.', 'FEB.', 'MAR.', 'APR.', 'MAY', 'JUN.', 'JUL.', 'AUG.', 'SEP.', 'OCT.', 'NOV.', 'DEC.'];
+  const fullMonths = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
+  const m = new Date().getMonth();
+  monthLabelEl.textContent = shortMonths[m];
+  homeMonthBestLabelEl.textContent = `${fullMonths[m]} BEST`;
+}
+
+function renderCoins() {
+  const txt = store.coins.toLocaleString();
+  coinCountEls.forEach((el) => { el.textContent = txt; });
+}
+
+function renderHome() {
+  homeBestValEl.textContent = Math.max(store.bestScore || 0, state.bestScore).toLocaleString();
+  renderCoins();
+
+  const next = getNextJourneyWallpaper(store.unlockedWallpapers, store.totalXp || 0);
+  if (next) {
+    const pct = Math.min(100, Math.round((next.currentXp / next.targetXp) * 100));
+    journeyFillEl.style.width = `${pct}%`;
+    journeyTextEl.textContent = `${next.currentXp.toLocaleString()} / ${next.targetXp.toLocaleString()}`;
+    journeyPreviewBtn.style.background = next.wallpaper.previewGradient;
+    journeyPreviewBtn.hidden = false;
+  } else {
+    journeyFillEl.style.width = '100%';
+    journeyTextEl.textContent = 'All Scenic Themes Unlocked!';
+    journeyPreviewBtn.hidden = true;
+  }
+
+  if (state.score > 0 && !state.gameOver) {
+    resumeHintEl.textContent = `Resume saved run • ${state.score.toLocaleString()} pts`;
+    resumeHintEl.hidden = false;
+  } else {
+    resumeHintEl.hidden = true;
+  }
+}
+
+function switchView(view) {
+  currentView = view;
+  if (view === 'home') {
+    activePowerup = null;
+    homeViewEl.hidden = false;
+    gameViewEl.hidden = true;
+    renderHome();
+  } else {
+    homeViewEl.hidden = true;
+    gameViewEl.hidden = false;
+    renderScores(false);
+    renderPowerups();
+    renderBoard();
+    renderTray();
+    syncStatusBanner();
+    if (state.gameOver) showGameOverModal(false);
+  }
+}
+
+function checkJourneyUnlocks() {
+  const newlyUnlocked = [];
+  for (const wp of WALLPAPERS) {
+    if (
+      wp.xpMilestone > 0 &&
+      store.totalXp >= wp.xpMilestone &&
+      !store.unlockedWallpapers.includes(wp.id)
+    ) {
+      store.unlockedWallpapers.push(wp.id);
+      newlyUnlocked.push(wp.name);
+    }
+  }
+  return newlyUnlocked;
 }
 
 function showStatusMessage(msg, showConcede = false, autoHideMs = 0) {
@@ -159,7 +287,6 @@ function buildBoardDom() {
 }
 
 function renderHoverTwinkles(clearSet) {
-  // Remove previous hover twinkles (keep burst particles untouched)
   sparkleLayerEl.querySelectorAll('.sparkle-twinkle').forEach((n) => n.remove());
   if (!clearSet || clearSet.size === 0) return;
 
@@ -190,13 +317,16 @@ function renderBoard(preview = null, magnetCoords = null) {
     for (let c = 0; c < GRID_SIZE; c++) {
       const el = cellEls[r][c];
       const val = state.board[r][c];
+      const grain = getCellGrain(val);
+      const hasCoin = isCoinCellValue(val);
       const key = `${r},${c}`;
 
-      el.classList.toggle('filled', val > 0);
-      el.classList.toggle('grain-1', val === 1);
-      el.classList.toggle('grain-2', val === 2);
-      el.classList.toggle('grain-3', val === 3);
-      el.classList.toggle('grain-4', val === 4);
+      el.classList.toggle('filled', grain > 0);
+      el.classList.toggle('grain-1', grain === 1);
+      el.classList.toggle('grain-2', grain === 2);
+      el.classList.toggle('grain-3', grain === 3);
+      el.classList.toggle('grain-4', grain === 4);
+      el.classList.toggle('coin-block', hasCoin);
       el.classList.toggle('ghost', ghostSet.has(key));
       el.classList.toggle('will-clear', clearSet.has(key));
       el.classList.toggle('magnet-target', magnetSet.has(key));
@@ -213,17 +343,20 @@ function createPieceDom(piece, cellPx, gapPx = 2) {
   grid.style.gridTemplateRows = `repeat(${piece.rows}, ${cellPx}px)`;
   grid.style.gap = `${gapPx}px`;
 
-  const cellGrainMap = new Map();
+  const cellInfoMap = new Map();
   piece.cells.forEach(([r, c], idx) => {
-    cellGrainMap.set(`${r},${c}`, piece.grains[idx] || 1);
+    cellInfoMap.set(`${r},${c}`, {
+      grain: piece.grains[idx] || 1,
+      hasCoin: idx === piece.coinIndex,
+    });
   });
 
   for (let r = 0; r < piece.rows; r++) {
     for (let c = 0; c < piece.cols; c++) {
       const cell = document.createElement('div');
-      const grain = cellGrainMap.get(`${r},${c}`);
-      if (grain) {
-        cell.className = `mini-cell filled grain-${grain}`;
+      const info = cellInfoMap.get(`${r},${c}`);
+      if (info) {
+        cell.className = `mini-cell filled grain-${info.grain}${info.hasCoin ? ' coin-block' : ''}`;
       } else {
         cell.className = 'mini-cell blank';
       }
@@ -258,6 +391,7 @@ function renderTray() {
 function renderScores(bump = false) {
   scoreValEl.textContent = state.score.toLocaleString();
   bestValEl.textContent = state.bestScore.toLocaleString();
+  renderCoins();
   if (bump) {
     scoreValEl.classList.remove('bump');
     void scoreValEl.offsetWidth;
@@ -279,20 +413,24 @@ function renderPowerups() {
     unlockPillEl.classList.add('unlocked');
     unlockPillTextEl.textContent =
       state.score < RETAIN_MIN_SCORE
-        ? `⚡ ACTIVE (keep ≥${RETAIN_MIN_SCORE})`
-        : '⚡ POWER-UPS READY';
+        ? `⚡ ≥${RETAIN_MIN_SCORE}`
+        : '⚡ READY';
   } else {
     unlockPillEl.classList.remove('unlocked');
-    unlockPillTextEl.textContent = `🔒 ${Math.min(state.score, UNLOCK_SCORE)} / ${UNLOCK_SCORE}`;
+    unlockPillTextEl.textContent = `🔒 ${Math.min(state.score, UNLOCK_SCORE)}/${UNLOCK_SCORE}`;
   }
 
-  rotateBtn.classList.toggle('locked', !unlocked || state.rotatesLeft <= 0);
+  const canBuyRotate = unlocked && state.rotatesLeft === 0 && store.coins >= EXTRA_ROTATE_COST;
+  rotateBtn.classList.toggle('locked', !unlocked || (state.rotatesLeft <= 0 && !canBuyRotate));
+  rotateBtn.classList.toggle('buyable', canBuyRotate);
   rotateBtn.classList.toggle('active-mode', activePowerup === 'rotate');
-  rotateBadgeEl.textContent = unlocked ? String(state.rotatesLeft) : '🔒';
+  rotateBadgeEl.textContent = !unlocked ? '🔒' : state.rotatesLeft > 0 ? String(state.rotatesLeft) : `+${EXTRA_ROTATE_COST}🪙`;
 
-  magnetBtn.classList.toggle('locked', !unlocked || state.magnetsLeft <= 0);
+  const canBuyMagnet = unlocked && state.magnetsLeft === 0 && store.coins >= EXTRA_MAGNET_COST;
+  magnetBtn.classList.toggle('locked', !unlocked || (state.magnetsLeft <= 0 && !canBuyMagnet));
+  magnetBtn.classList.toggle('buyable', canBuyMagnet);
   magnetBtn.classList.toggle('active-mode', activePowerup === 'magnet');
-  magnetBadgeEl.textContent = unlocked ? String(state.magnetsLeft) : '🔒';
+  magnetBadgeEl.textContent = !unlocked ? '🔒' : state.magnetsLeft > 0 ? String(state.magnetsLeft) : `+${EXTRA_MAGNET_COST}🪙`;
 }
 
 function spawnSparkleBurst(coords) {
@@ -317,11 +455,11 @@ function spawnSparkleBurst(coords) {
   });
 }
 
-function showFloatingPopup(text, boardRow, boardCol) {
+function showFloatingPopup(text, boardRow, boardCol, extraClass = '') {
   const xPct = ((boardCol + 0.5) / GRID_SIZE) * 100;
   const yPct = ((boardRow + 0.5) / GRID_SIZE) * 100;
   const el = document.createElement('div');
-  el.className = 'float-text';
+  el.className = `float-text ${extraClass}`.trim();
   el.textContent = text;
   el.style.left = `${Math.max(18, Math.min(82, xPct))}%`;
   el.style.top = `${Math.max(15, Math.min(85, yPct))}%`;
@@ -358,6 +496,151 @@ function startNewGame() {
   renderPowerups();
   renderBoard();
   renderTray();
+}
+
+// --- Shop / Themes Modal ---
+
+function openShop(tab = 'wallpapers') {
+  activeShopTab = tab;
+  renderShop();
+  shopModal.hidden = false;
+}
+
+function renderShop() {
+  renderCoins();
+  shopTabEls.forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tab === activeShopTab);
+  });
+  shopListEl.innerHTML = '';
+
+  if (activeShopTab === 'wallpapers') {
+    for (const wp of WALLPAPERS) {
+      const unlocked = store.unlockedWallpapers.includes(wp.id);
+      const equipped = store.activeWallpaper === wp.id;
+
+      const row = document.createElement('div');
+      row.className = `shop-item${equipped ? ' equipped' : ''}`;
+
+      const sub = unlocked
+        ? equipped
+          ? 'Currently equipped'
+          : 'Unlocked'
+        : wp.xpMilestone > 0
+          ? `${wp.price} 🪙 or ${wp.xpMilestone.toLocaleString()} XP`
+          : `${wp.price} 🪙`;
+
+      row.innerHTML = `
+        <div class="shop-item-left">
+          <div class="wallpaper-thumb" style="background: ${wp.previewGradient};"></div>
+          <div class="shop-item-meta">
+            <strong>${wp.name}</strong>
+            <small>${sub}</small>
+          </div>
+        </div>
+      `;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      if (equipped) {
+        btn.className = 'shop-action-btn equipped';
+        btn.textContent = 'Equipped';
+      } else if (unlocked) {
+        btn.className = 'shop-action-btn';
+        btn.textContent = 'Equip';
+        btn.addEventListener('click', () => {
+          store.activeWallpaper = wp.id;
+          saveStorage(store);
+          applyThemeSelection();
+          feedback.playPickup();
+          renderShop();
+        });
+      } else {
+        btn.className = 'shop-action-btn buy';
+        btn.textContent = `${wp.price} 🪙`;
+        btn.disabled = store.coins < wp.price;
+        btn.addEventListener('click', () => {
+          if (store.coins < wp.price) return;
+          store.coins -= wp.price;
+          store.unlockedWallpapers.push(wp.id);
+          store.activeWallpaper = wp.id;
+          saveStorage(store);
+          applyThemeSelection();
+          feedback.playCoin();
+          renderShop();
+          renderHome();
+          renderScores(false);
+        });
+      }
+
+      row.appendChild(btn);
+      shopListEl.appendChild(row);
+    }
+  } else {
+    for (const mat of MATERIALS) {
+      const unlocked = store.unlockedMaterials.includes(mat.id);
+      const equipped = store.activeMaterial === mat.id;
+
+      const row = document.createElement('div');
+      row.className = `shop-item${equipped ? ' equipped' : ''}`;
+      const swatches = mat.swatches.map((c) => `<span style="background:${c}"></span>`).join('');
+
+      row.innerHTML = `
+        <div class="shop-item-left">
+          <div class="swatch-grid">${swatches}</div>
+          <div class="shop-item-meta">
+            <strong>${mat.name}</strong>
+            <small>${mat.description}</small>
+          </div>
+        </div>
+      `;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      if (equipped) {
+        btn.className = 'shop-action-btn equipped';
+        btn.textContent = 'Equipped';
+      } else if (unlocked) {
+        btn.className = 'shop-action-btn';
+        btn.textContent = 'Equip';
+        btn.addEventListener('click', () => {
+          store.activeMaterial = mat.id;
+          saveStorage(store);
+          applyThemeSelection();
+          feedback.playPickup();
+          renderShop();
+        });
+      } else {
+        btn.className = 'shop-action-btn buy';
+        btn.textContent = `${mat.price} 🪙`;
+        btn.disabled = store.coins < mat.price;
+        btn.addEventListener('click', () => {
+          if (store.coins < mat.price) return;
+          store.coins -= mat.price;
+          store.unlockedMaterials.push(mat.id);
+          store.activeMaterial = mat.id;
+          saveStorage(store);
+          applyThemeSelection();
+          feedback.playCoin();
+          renderShop();
+          renderHome();
+          renderScores(false);
+        });
+      }
+
+      row.appendChild(btn);
+      shopListEl.appendChild(row);
+    }
+  }
+
+  // Extra Rotate/Magnet purchases shown when inside an unlocked active game
+  const showBoosters = currentView === 'game' && state.powerupsUnlocked && !state.gameOver;
+  shopBoostersEl.hidden = !showBoosters;
+  if (showBoosters) {
+    buyRotateBtn.textContent = `+1 Rotate (${EXTRA_ROTATE_COST} 🪙)`;
+    buyRotateBtn.disabled = store.coins < EXTRA_ROTATE_COST;
+    buyMagnetBtn.textContent = `+1 Magnet (${EXTRA_MAGNET_COST} 🪙)`;
+    buyMagnetBtn.disabled = store.coins < EXTRA_MAGNET_COST;
+  }
 }
 
 // --- Drag & Drop ---
@@ -451,6 +734,31 @@ function updateDragPosition(clientX, clientY) {
   }
 }
 
+function handlePostMoveRewards(result, centerRow, centerCol) {
+  if (result.coinsEarned > 0) {
+    store.coins += result.coinsEarned;
+    feedback.playCoin();
+    const coinRow = Math.max(0.5, centerRow - 0.8);
+    showFloatingPopup(`+${result.coinsEarned} 🪙`, coinRow, centerCol, 'coin-float');
+  }
+
+  store.totalXp = (store.totalXp || 0) + result.pointsEarned;
+  const unlockedWallpapers = checkJourneyUnlocks();
+  persistState();
+
+  if (unlockedWallpapers.length > 0) {
+    feedback.playUnlock();
+    showStatusMessage(`Journey Reward! Unlocked "${unlockedWallpapers[0]}" wallpaper!`, false, 3600);
+  } else if (result.justUnlockedPowerups) {
+    feedback.playUnlock();
+    showStatusMessage('500+ pts! Rotate & Magnet Unlocked!', false, 3200);
+  } else if (result.milestonesCrossed > 0) {
+    showStatusMessage(`${state.lastMilestoneRewarded.toLocaleString()} pts milestone! +${result.milestoneCoins} 🪙`, false, 3000);
+  } else {
+    syncStatusBanner();
+  }
+}
+
 function finishDrag(e) {
   if (!dragState || e.pointerId !== dragState.pointerId) return;
 
@@ -474,13 +782,10 @@ function finishDrag(e) {
 
   state = outcome.state;
   const { result } = outcome;
-  persistState();
-
   const centerRow = snapRow + (piece.rows - 1) / 2;
   const centerCol = snapCol + (piece.cols - 1) / 2;
 
   if (result.comboCount > 0) {
-    // Simultaneous sparkle color burst, earned points popup, and haptic feedback!
     feedback.playClear(result.comboCount, result.streak);
     isAnimatingClear = true;
 
@@ -491,10 +796,10 @@ function finishDrag(e) {
     spawnSparkleBurst(result.clearedCellCoords);
 
     const popupLabel =
-      result.comboCount >= 2
-        ? `+${result.pointsEarned} COMBO!`
-        : `+${result.pointsEarned}`;
+      result.comboCount >= 2 ? `+${result.pointsEarned} COMBO!` : `+${result.pointsEarned}`;
     showFloatingPopup(popupLabel, centerRow, centerCol);
+
+    handlePostMoveRewards(result, centerRow, centerCol);
 
     setTimeout(() => {
       for (const [r, c] of result.clearedCellCoords) {
@@ -503,25 +808,14 @@ function finishDrag(e) {
       isAnimatingClear = false;
       renderBoard(null);
       renderTray();
-      if (result.justUnlockedPowerups) {
-        feedback.playUnlock();
-        showStatusMessage('500+ pts! Rotate & Magnet Unlocked!', false, 3200);
-      } else {
-        syncStatusBanner();
-      }
       if (result.gameOver) showGameOverModal(result.lostPowerups);
     }, 240);
   } else {
     feedback.playPlace();
     showFloatingPopup(`+${result.pointsEarned}`, centerRow, centerCol);
+    handlePostMoveRewards(result, centerRow, centerCol);
     renderBoard(null);
     renderTray();
-    if (result.justUnlockedPowerups) {
-      feedback.playUnlock();
-      showStatusMessage('500+ pts! Rotate & Magnet Unlocked!', false, 3200);
-    } else {
-      syncStatusBanner();
-    }
     if (result.gameOver) showGameOverModal(result.lostPowerups);
   }
 
@@ -569,8 +863,16 @@ function handleBoardCellTapForMagnet(row, col) {
 
   state = res.state;
   activePowerup = null;
-  persistState();
   feedback.playMagnet();
+
+  if (res.result.coinsEarned > 0) {
+    store.coins += res.result.coinsEarned;
+    feedback.playCoin();
+    showFloatingPopup(`+${res.result.coinsEarned} 🪙`, Math.max(0.5, row - 0.8), col, 'coin-float');
+  }
+  store.totalXp = (store.totalXp || 0) + res.result.pointsEarned;
+  checkJourneyUnlocks();
+  persistState();
 
   spawnSparkleBurst(res.result.clearedCellCoords);
   showFloatingPopup(`+${res.result.pointsEarned}`, row, col);
@@ -584,6 +886,21 @@ function handleBoardCellTapForMagnet(row, col) {
   if (res.result.gameOver) showGameOverModal(res.result.lostPowerups);
 }
 
+function tryBuyCharge(kind) {
+  const res = buyPowerupCharge(state, store.coins, kind);
+  if (!res.ok) {
+    feedback.playInvalid();
+    return false;
+  }
+  state = res.state;
+  store.coins = res.coins;
+  persistState();
+  feedback.playCoin();
+  renderScores(false);
+  renderPowerups();
+  return true;
+}
+
 rotateBtn.addEventListener('click', () => {
   if (!state.powerupsUnlocked) {
     feedback.playInvalid();
@@ -591,8 +908,17 @@ rotateBtn.addEventListener('click', () => {
     return;
   }
   if (state.rotatesLeft <= 0) {
-    feedback.playInvalid();
-    showStatusMessage('No Rotate charges left this game.', false, 2200);
+    if (store.coins >= EXTRA_ROTATE_COST) {
+      if (tryBuyCharge('rotate')) {
+        activePowerup = 'rotate';
+        renderPowerups();
+        renderTray();
+        syncStatusBanner();
+      }
+    } else {
+      feedback.playInvalid();
+      showStatusMessage(`Need ${EXTRA_ROTATE_COST} 🪙 for +1 Rotate (earn coins at 1,000 pts or 🪙 blocks).`, false, 2600);
+    }
     return;
   }
   activePowerup = activePowerup === 'rotate' ? null : 'rotate';
@@ -610,8 +936,17 @@ magnetBtn.addEventListener('click', () => {
     return;
   }
   if (state.magnetsLeft <= 0) {
-    feedback.playInvalid();
-    showStatusMessage('No Magnet charges left this game.', false, 2200);
+    if (store.coins >= EXTRA_MAGNET_COST) {
+      if (tryBuyCharge('magnet')) {
+        activePowerup = 'magnet';
+        renderPowerups();
+        renderTray();
+        syncStatusBanner();
+      }
+    } else {
+      feedback.playInvalid();
+      showStatusMessage(`Need ${EXTRA_MAGNET_COST} 🪙 for +1 Magnet (earn coins at 1,000 pts or 🪙 blocks).`, false, 2600);
+    }
     return;
   }
   activePowerup = activePowerup === 'magnet' ? null : 'magnet';
@@ -626,9 +961,7 @@ boardGridEl.addEventListener('pointermove', (e) => {
   if (activePowerup !== 'magnet' || dragState) return;
   const cell = e.target.closest('.cell');
   if (!cell) return;
-  const r = Number(cell.dataset.r);
-  const c = Number(cell.dataset.c);
-  renderBoard(null, getMagnetTargetCells(state.board, r, c));
+  renderBoard(null, getMagnetTargetCells(state.board, Number(cell.dataset.r), Number(cell.dataset.c)));
 });
 
 boardGridEl.addEventListener('pointerleave', () => {
@@ -649,11 +982,46 @@ concedeBtn.addEventListener('click', () => {
   showGameOverModal(lostPowerups);
 });
 
-unlockPillEl.addEventListener('click', () => {
-  settingsModal.hidden = false;
+// Navigation & UI Event Bindings
+playBtn.addEventListener('click', () => {
+  feedback.playPlayLaunch();
+  switchView('game');
 });
 
-// Event bindings
+backHomeBtn.addEventListener('click', () => {
+  feedback.playPickup();
+  persistState();
+  switchView('home');
+});
+
+homeShopBtn.addEventListener('click', () => openShop('wallpapers'));
+homeCoinsBtn.addEventListener('click', () => openShop('wallpapers'));
+gameCoinsBtn.addEventListener('click', () => openShop('wallpapers'));
+journeyPreviewBtn.addEventListener('click', () => openShop('wallpapers'));
+openWallpapersBtn.addEventListener('click', () => openShop('wallpapers'));
+openMaterialsBtn.addEventListener('click', () => openShop('materials'));
+openRulesBtn.addEventListener('click', () => { settingsModal.hidden = false; });
+
+shopTabEls.forEach((tab) => {
+  tab.addEventListener('click', () => {
+    activeShopTab = tab.dataset.tab;
+    renderShop();
+  });
+});
+
+buyRotateBtn.addEventListener('click', () => {
+  if (tryBuyCharge('rotate')) renderShop();
+});
+buyMagnetBtn.addEventListener('click', () => {
+  if (tryBuyCharge('magnet')) renderShop();
+});
+closeShopBtn.addEventListener('click', () => { shopModal.hidden = true; });
+shopModal.addEventListener('click', (e) => {
+  if (e.target === shopModal) shopModal.hidden = true;
+});
+
+unlockPillEl.addEventListener('click', () => { settingsModal.hidden = false; });
+
 slotEls.forEach((slotEl, idx) => {
   slotEl.addEventListener('pointerdown', (e) => startDrag(e, idx));
 });
@@ -670,12 +1038,15 @@ window.addEventListener('pointercancel', finishDrag);
 boardFrameEl.addEventListener('contextmenu', (e) => e.preventDefault());
 trayEl.addEventListener('contextmenu', (e) => e.preventDefault());
 
-soundBtn.addEventListener('click', () => {
+function toggleSound() {
   store.soundEnabled = !store.soundEnabled;
   saveStorage(store);
   applyPreferences();
   if (store.soundEnabled) feedback.playPickup();
-});
+}
+
+soundBtn.addEventListener('click', toggleSound);
+homeSoundBtn.addEventListener('click', toggleSound);
 
 soundToggle.addEventListener('change', () => {
   store.soundEnabled = soundToggle.checked;
@@ -710,7 +1081,14 @@ restartBtn.addEventListener('click', () => {
 });
 
 playAgainBtn.addEventListener('click', startNewGame);
+gameOverHomeBtn.addEventListener('click', () => {
+  gameOverModal.hidden = true;
+  startNewGame();
+  switchView('home');
+});
+
 settingsBtn.addEventListener('click', () => { settingsModal.hidden = false; });
+homeSettingsBtn.addEventListener('click', () => { settingsModal.hidden = false; });
 closeSettingsBtn.addEventListener('click', () => { settingsModal.hidden = true; });
 settingsModal.addEventListener('click', (e) => {
   if (e.target === settingsModal) settingsModal.hidden = true;
@@ -737,16 +1115,12 @@ if ('serviceWorker' in navigator) {
 }
 
 window.addEventListener('resize', () => {
-  renderTray();
+  if (currentView === 'game') renderTray();
 });
 
 // Initial render
-setMonthLabel();
+setMonthLabels();
+applyThemeSelection();
 applyPreferences();
 buildBoardDom();
-renderScores(false);
-renderPowerups();
-renderBoard();
-renderTray();
-syncStatusBanner();
-if (state.gameOver) showGameOverModal(false);
+switchView('home');

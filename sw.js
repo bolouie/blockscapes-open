@@ -1,4 +1,4 @@
-const CACHE_NAME = 'blockscapes-open-v3';
+const CACHE_NAME = 'blockscapes-open-v4';
 
 const ASSETS = [
   './',
@@ -10,6 +10,8 @@ const ASSETS = [
   './src/engine.js',
   './src/pieces.js',
   './src/storage.js',
+  './src/textures.js',
+  './src/themes.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
 ];

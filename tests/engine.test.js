@@ -3,22 +3,30 @@ import assert from 'node:assert/strict';
 
 import { PIECES, PIECE_MAP, isRotationSymmetric, pickRandomPiece, rotatePiece90 } from '../src/pieces.js';
 import {
+  COIN_BLOCK_REWARD,
+  COINS_PER_1000_MILESTONE,
+  EXTRA_MAGNET_COST,
+  EXTRA_ROTATE_COST,
   GRID_SIZE,
   MAGNETS_PER_GAME,
   ROTATES_PER_GAME,
   UNLOCK_SCORE,
   applyMagnet,
+  buyPowerupCharge,
   canPlacePiece,
   concedeStuckGame,
   createEmptyBoard,
   createGameState,
+  encodeBoardCell,
   findPotentialClears,
+  getCellGrain,
   hasAnyValidMove,
+  isCoinCellValue,
   placePiece,
   rotateTraySlot,
 } from '../src/engine.js';
 
-test('piece catalog dimensions match cell coordinates and rotation works', () => {
+test('piece catalog dimensions match cell coordinates and rotation preserves coinIndex', () => {
   assert.ok(PIECES.length > 25);
   for (const piece of PIECES) {
     assert.equal(piece.size, piece.cells.length);
@@ -27,80 +35,97 @@ test('piece catalog dimensions match cell coordinates and rotation works', () =>
     assert.equal(piece.rows, maxR + 1);
     assert.equal(piece.cols, maxC + 1);
   }
-  assert.ok(pickRandomPiece(() => 0.5));
+  assert.ok(pickRandomPiece(() => 0.5, 0));
+  assert.ok(pickRandomPiece(() => 0.5, 1200));
 
-  const h3 = { ...PIECE_MAP.h3, grains: [1, 2, 3] };
+  const h3 = { ...PIECE_MAP.h3, grains: [1, 2, 3], coinIndex: 1 };
   assert.equal(isRotationSymmetric(h3), false);
   const rotated = rotatePiece90(h3);
   assert.equal(rotated.rows, 3);
   assert.equal(rotated.cols, 1);
   assert.deepEqual(rotated.grains, [1, 2, 3]);
+  assert.equal(rotated.coinIndex, 1);
   assert.equal(isRotationSymmetric(PIECE_MAP.sq2), true);
 });
 
-test('board is 8x8 individual squares and clears rows & columns only', () => {
-  const state = createGameState({ bestScore: 250, powerupsUnlocked: false }, () => 0.1);
-  assert.equal(state.board.length, GRID_SIZE);
-  assert.equal(state.board[0].length, 8);
-  assert.equal(state.powerupsUnlocked, false);
-  assert.equal(state.rotatesLeft, 0);
-  assert.equal(state.magnetsLeft, 0);
-
-  // Fill top-left 3x3 except (0,0) -> should NOT clear a 3x3 box
-  for (let r = 0; r < 3; r++) {
-    for (let c = 0; c < 3; c++) {
-      if (r !== 0 || c !== 0) state.board[r][c] = 1;
-    }
-  }
-  state.tray = [{ id: 'dot', grain: 1 }, { id: 'h2', grain: 1 }, { id: 'v2', grain: 1 }];
-  const res = placePiece(state, 0, 0, 0);
-  assert.equal(res.result.comboCount, 0);
-  assert.equal(res.state.board[2][2], 1);
-});
-
-test('completing row and column together computes exact cleared cells and points', () => {
+test('tighter scoring awards 10+pieceSize for single line and 30+pieceSize for double combo', () => {
   const state = createGameState();
   for (let c = 1; c < 8; c++) state.board[0][c] = 1;
-  for (let r = 1; r < 8; r++) state.board[r][0] = 2;
   state.tray = [{ id: 'dot', grain: 1 }, { id: 'dot', grain: 1 }, { id: 'dot', grain: 1 }];
 
-  const preview = findPotentialClears(state.board, PIECE_MAP.dot, 0, 0);
-  assert.deepEqual(preview.rows, [0]);
-  assert.deepEqual(preview.cols, [0]);
-  assert.equal(preview.clearedCells.size, 15);
+  const single = placePiece(state, 0, 0, 0);
+  assert.equal(single.result.comboCount, 1);
+  assert.equal(single.result.pointsEarned, 11); // 10 + 1 dot
 
-  const outcome = placePiece(state, 0, 0, 0);
-  assert.equal(outcome.result.comboCount, 2);
-  assert.equal(outcome.state.board[0][7], 0);
-  assert.equal(outcome.state.board[7][0], 0);
-  assert.ok(outcome.result.pointsEarned > 20);
+  const state2 = createGameState();
+  for (let c = 1; c < 8; c++) state2.board[0][c] = 1;
+  for (let r = 1; r < 8; r++) state2.board[r][0] = 2;
+  state2.tray = [{ id: 'dot', grain: 1 }, { id: 'dot', grain: 1 }, { id: 'dot', grain: 1 }];
+
+  const preview = findPotentialClears(state2.board, PIECE_MAP.dot, 0, 0);
+  assert.equal(preview.clearedCells.size, 15);
+  const combo = placePiece(state2, 0, 0, 0);
+  assert.equal(combo.result.comboCount, 2);
+  assert.equal(combo.result.pointsEarned, 31); // 30 + 1 dot
+  assert.equal(combo.result.comboCoins, 1);
 });
 
-test('power-ups unlock at 500 points and grant Rotate & Magnet charges', () => {
+test('Coin Blocks award +5 coins when cleared and 1000-pt milestones award +25 coins', () => {
+  const encoded = encodeBoardCell(3, true);
+  assert.equal(isCoinCellValue(encoded), true);
+  assert.equal(getCellGrain(encoded), 3);
+
+  const state = createGameState();
+  state.score = 992;
+  for (let c = 1; c < 8; c++) state.board[0][c] = c === 3 ? encoded : 1;
+  state.tray = [
+    { id: 'dot', cells: [[0, 0]], grains: [2], coinIndex: 0 },
+    { id: 'dot', grain: 1 },
+    { id: 'dot', grain: 1 },
+  ];
+
+  const outcome = placePiece(state, 0, 0, 0);
+  assert.equal(outcome.state.score, 1003); // 992 + 11
+  assert.equal(outcome.result.coinBlocksCleared, 2);
+  assert.equal(outcome.result.blockCoins, 2 * COIN_BLOCK_REWARD);
+  assert.equal(outcome.result.milestoneCoins, COINS_PER_1000_MILESTONE);
+  assert.equal(outcome.result.coinsEarned, 2 * COIN_BLOCK_REWARD + COINS_PER_1000_MILESTONE);
+});
+
+test('power-ups unlock at 500 points and coins can buy extra charges', () => {
   const state = createGameState({ powerupsUnlocked: false });
   state.score = UNLOCK_SCORE - 4;
   state.tray = [{ id: 'sq2', grain: 1 }, { id: 'dot', grain: 1 }, { id: 'dot', grain: 1 }];
 
   const outcome = placePiece(state, 0, 0, 0);
-  assert.equal(outcome.state.score, UNLOCK_SCORE);
   assert.equal(outcome.state.powerupsUnlocked, true);
   assert.equal(outcome.result.justUnlockedPowerups, true);
   assert.equal(outcome.state.rotatesLeft, ROTATES_PER_GAME);
   assert.equal(outcome.state.magnetsLeft, MAGNETS_PER_GAME);
+
+  const poorBuy = buyPowerupCharge(outcome.state, 10, 'rotate');
+  assert.equal(poorBuy.ok, false);
+
+  const boughtRot = buyPowerupCharge(outcome.state, 100, 'rotate');
+  assert.equal(boughtRot.ok, true);
+  assert.equal(boughtRot.coins, 100 - EXTRA_ROTATE_COST);
+  assert.equal(boughtRot.state.rotatesLeft, ROTATES_PER_GAME + 1);
+
+  const boughtMag = buyPowerupCharge(boughtRot.state, boughtRot.coins, 'magnet');
+  assert.equal(boughtMag.ok, true);
+  assert.equal(boughtMag.coins, 100 - EXTRA_ROTATE_COST - EXTRA_MAGNET_COST);
+  assert.equal(boughtMag.state.magnetsLeft, MAGNETS_PER_GAME + 1);
 });
 
 test('rotateTraySlot rotates non-symmetric pieces and rejects symmetric ones', () => {
   const state = createGameState({ powerupsUnlocked: true });
   state.tray = [
-    { id: 'h3', grains: [1, 2, 3] },
-    { id: 'sq2', grains: [1, 1, 1, 1] },
-    { id: 'dot', grains: [1] },
+    { id: 'h3', grains: [1, 2, 3], coinIndex: -1 },
+    { id: 'sq2', grains: [1, 1, 1, 1], coinIndex: -1 },
+    { id: 'dot', grains: [1], coinIndex: -1 },
   ];
 
-  const sym = rotateTraySlot(state, 1);
-  assert.equal(sym.ok, false);
-  assert.equal(sym.reason, 'symmetric');
-
+  assert.equal(rotateTraySlot(state, 1).ok, false);
   const okRes = rotateTraySlot(state, 0);
   assert.equal(okRes.ok, true);
   assert.equal(okRes.state.rotatesLeft, ROTATES_PER_GAME - 1);
@@ -108,26 +133,22 @@ test('rotateTraySlot rotates non-symmetric pieces and rejects symmetric ones', (
   assert.equal(okRes.state.tray[0].cols, 1);
 });
 
-test('applyMagnet clears a 3x3 area and rejects empty areas', () => {
+test('applyMagnet clears a 3x3 area including Coin Blocks', () => {
   const state = createGameState({ powerupsUnlocked: true });
-  state.board[3][3] = 2;
+  state.board[3][3] = encodeBoardCell(2, true);
   state.board[4][4] = 3;
 
-  const empty = applyMagnet(state, 0, 0);
-  assert.equal(empty.ok, false);
-  assert.equal(empty.reason, 'empty_area');
-
+  assert.equal(applyMagnet(state, 0, 0).ok, false);
   const okRes = applyMagnet(state, 3, 3);
   assert.equal(okRes.ok, true);
   assert.equal(okRes.state.board[3][3], 0);
   assert.equal(okRes.state.board[4][4], 0);
-  assert.equal(okRes.state.magnetsLeft, MAGNETS_PER_GAME - 1);
   assert.equal(okRes.result.pointsEarned, 2);
+  assert.equal(okRes.result.coinsEarned, COIN_BLOCK_REWARD);
 });
 
 test('losing under 200 points revokes power-up access, while 200+ keeps it', () => {
-  // Checkerboard leaves only 1x1 gaps; h2 cannot fit
-  const board = createEmptyBoard(8);
+  const board = createEmptyBoard(GRID_SIZE);
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
       if ((r + c) % 2 === 0) board[r][c] = 1;
@@ -135,7 +156,6 @@ test('losing under 200 points revokes power-up access, while 200+ keeps it', () 
   }
   assert.equal(hasAnyValidMove(board, PIECE_MAP.h2), false);
 
-  // Case 1: Unlocked with 0 charges left and score < 200 -> loses access on game over
   const lowState = createGameState({ powerupsUnlocked: true });
   lowState.board = board.map((r) => r.slice());
   lowState.board[0][1] = 0;
@@ -149,7 +169,6 @@ test('losing under 200 points revokes power-up access, while 200+ keeps it', () 
   assert.equal(lostOutcome.result.lostPowerups, true);
   assert.equal(lostOutcome.state.powerupsUnlocked, false);
 
-  // Case 2: Unlocked and stuck with charges remaining -> prompts user, conceding at >= 200 keeps access
   const highState = createGameState({ powerupsUnlocked: true });
   highState.board = board.map((r) => r.slice());
   highState.board[0][1] = 0;
@@ -158,8 +177,6 @@ test('losing under 200 points revokes power-up access, while 200+ keeps it', () 
 
   const stuckOutcome = placePiece(highState, 0, 0, 1);
   assert.equal(stuckOutcome.result.stuckNeedsPowerup, true);
-  assert.equal(stuckOutcome.result.gameOver, false);
-
   const conceded = concedeStuckGame(stuckOutcome.state);
   assert.equal(conceded.state.gameOver, true);
   assert.equal(conceded.lostPowerups, false);

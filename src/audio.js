@@ -1,5 +1,5 @@
 /**
- * Lightweight Web Audio wooden sound effects & Android Vibration API haptics.
+ * Lightweight Web Audio wooden sound effects, coin chimes & Android Vibration API haptics.
  */
 
 class FeedbackEngine {
@@ -36,6 +36,26 @@ class FeedbackEngine {
       }
     }
     return false;
+  }
+
+  playPlayLaunch() {
+    this.vibrate([28, 22, 38]);
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [392.0, 523.25, 659.25].forEach((freq, i) => {
+      const start = now + i * 0.045;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.14, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.19);
+    });
   }
 
   playPickup() {
@@ -79,13 +99,12 @@ class FeedbackEngine {
   }
 
   playClear(comboCount = 1, streak = 1) {
-    // Strong haptic burst simultaneous with sparkle & points popup
     this.vibrate(comboCount > 1 ? [55, 35, 65, 35, 95] : [48, 36, 75]);
     const ctx = this.ensureContext();
     if (!ctx) return;
 
     const now = ctx.currentTime;
-    const notes = [523.25, 659.25, 783.99, 1046.5]; // C5, E5, G5, C6
+    const notes = [523.25, 659.25, 783.99, 1046.5];
     const shift = Math.min(streak - 1, 4) * 28;
     const count = Math.min(2 + comboCount, notes.length);
 
@@ -104,8 +123,28 @@ class FeedbackEngine {
     }
   }
 
+  playCoin() {
+    this.vibrate([18, 20, 28]);
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [987.77, 1318.51].forEach((freq, i) => {
+      const start = now + i * 0.065;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.13, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.2);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.21);
+    });
+  }
+
   playRotate() {
-    this.vibrate(12);
+    this.vibrate(20);
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -123,7 +162,7 @@ class FeedbackEngine {
   }
 
   playMagnet() {
-    this.vibrate([18, 25, 28]);
+    this.vibrate([26, 25, 42]);
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -141,7 +180,7 @@ class FeedbackEngine {
   }
 
   playUnlock() {
-    this.vibrate([20, 40, 20, 40, 35]);
+    this.vibrate([26, 35, 30, 35, 55]);
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -161,11 +200,11 @@ class FeedbackEngine {
   }
 
   playInvalid() {
-    this.vibrate(6);
+    this.vibrate(10);
   }
 
   playGameOver() {
-    this.vibrate([25, 50, 40]);
+    this.vibrate([30, 50, 45]);
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
