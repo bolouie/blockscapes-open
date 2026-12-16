@@ -24,9 +24,12 @@ import { applyMaterialTextures } from './textures.js';
 import {
   MATERIAL_MAP,
   MATERIALS,
+  MASTERY_COIN_REWARD,
+  MASTERY_XP_STEP,
+  MAX_WALLPAPER_XP,
   WALLPAPER_MAP,
   WALLPAPERS,
-  getNextJourneyWallpaper,
+  getJourneyStatus,
 } from './themes.js';
 
 // Screens & shared DOM
@@ -42,9 +45,11 @@ const homeCoinsBtn = document.getElementById('home-coins-btn');
 const homeShopBtn = document.getElementById('home-shop-btn');
 const homeMonthBestLabelEl = document.getElementById('home-month-best-label');
 const homeBestValEl = document.getElementById('home-best-val');
+const journeyBadgeEl = document.getElementById('journey-badge');
 const journeyFillEl = document.getElementById('journey-fill');
 const journeyTextEl = document.getElementById('journey-text');
 const journeyPreviewBtn = document.getElementById('journey-preview-btn');
+const journeyPreviewTagEl = document.getElementById('journey-preview-tag');
 const playBtn = document.getElementById('play-btn');
 const resumeHintEl = document.getElementById('resume-hint');
 const openWallpapersBtn = document.getElementById('open-wallpapers-btn');
@@ -100,6 +105,8 @@ const buyMagnetBtn = document.getElementById('buy-magnet-btn');
 const closeShopBtn = document.getElementById('close-shop-btn');
 
 const settingsModal = document.getElementById('settings-modal');
+const legacyRecordBoxEl = document.getElementById('legacy-record-box');
+const legacyBestValEl = document.getElementById('legacy-best-val');
 const hapticsToggle = document.getElementById('haptics-toggle');
 const hapticsStatusEl = document.getElementById('haptics-status');
 const testHapticsBtn = document.getElementById('test-haptics-btn');
@@ -181,17 +188,26 @@ function renderHome() {
   homeBestValEl.textContent = Math.max(store.bestScore || 0, state.bestScore).toLocaleString();
   renderCoins();
 
-  const next = getNextJourneyWallpaper(store.unlockedWallpapers, store.totalXp || 0);
-  if (next) {
-    const pct = Math.min(100, Math.round((next.currentXp / next.targetXp) * 100));
-    journeyFillEl.style.width = `${pct}%`;
-    journeyTextEl.textContent = `${next.currentXp.toLocaleString()} / ${next.targetXp.toLocaleString()}`;
-    journeyPreviewBtn.style.background = next.wallpaper.previewGradient;
-    journeyPreviewBtn.hidden = false;
+  const journey = getJourneyStatus(store.unlockedWallpapers, store.totalXp || 0);
+  const pct = Math.min(100, Math.round((journey.tierProgress / journey.tierSpan) * 100));
+  journeyBadgeEl.textContent = String(journey.level);
+  journeyFillEl.style.width = `${pct}%`;
+  journeyTextEl.textContent = `${journey.tierProgress.toLocaleString()} / ${journey.tierSpan.toLocaleString()}`;
+
+  if (!journey.isMastery && journey.wallpaper) {
+    journeyPreviewBtn.style.background = journey.wallpaper.previewGradient;
+    journeyPreviewTagEl.textContent = 'NEXT';
   } else {
-    journeyFillEl.style.width = '100%';
-    journeyTextEl.textContent = 'All Scenic Themes Unlocked!';
-    journeyPreviewBtn.hidden = true;
+    journeyPreviewBtn.style.background = 'linear-gradient(180deg, #ffd447, #d97706)';
+    journeyPreviewTagEl.textContent = `+${MASTERY_COIN_REWARD}🪙`;
+  }
+  journeyPreviewBtn.hidden = false;
+
+  if (store.legacyBestScore > 0) {
+    legacyBestValEl.textContent = `🏆 ${store.legacyBestScore.toLocaleString()}`;
+    legacyRecordBoxEl.hidden = false;
+  } else {
+    legacyRecordBoxEl.hidden = true;
   }
 
   if (state.score > 0 && !state.gameOver) {
@@ -233,7 +249,20 @@ function checkJourneyUnlocks() {
       newlyUnlocked.push(wp.name);
     }
   }
-  return newlyUnlocked;
+
+  let masteryCoins = 0;
+  if (store.totalXp > MAX_WALLPAPER_XP) {
+    const masteryLevel = Math.floor((store.totalXp - MAX_WALLPAPER_XP) / MASTERY_XP_STEP);
+    const prevMastery = store.lastMasteryLevelAwarded || 0;
+    if (masteryLevel > prevMastery) {
+      const gained = (masteryLevel - prevMastery) * MASTERY_COIN_REWARD;
+      store.coins += gained;
+      store.lastMasteryLevelAwarded = masteryLevel;
+      masteryCoins = gained;
+    }
+  }
+
+  return { newlyUnlocked, masteryCoins };
 }
 
 function showStatusMessage(msg, showConcede = false, autoHideMs = 0) {
@@ -526,7 +555,7 @@ function renderShop() {
           ? 'Currently equipped'
           : 'Unlocked'
         : wp.xpMilestone > 0
-          ? `${wp.price} 🪙 or ${wp.xpMilestone.toLocaleString()} XP`
+          ? `${wp.price} 🪙 or ${(wp.xpMilestone - wp.xpStart).toLocaleString()} tier XP`
           : `${wp.price} 🪙`;
 
       row.innerHTML = `
@@ -743,12 +772,15 @@ function handlePostMoveRewards(result, centerRow, centerCol) {
   }
 
   store.totalXp = (store.totalXp || 0) + result.pointsEarned;
-  const unlockedWallpapers = checkJourneyUnlocks();
+  const { newlyUnlocked, masteryCoins } = checkJourneyUnlocks();
   persistState();
 
-  if (unlockedWallpapers.length > 0) {
+  if (newlyUnlocked.length > 0) {
     feedback.playUnlock();
-    showStatusMessage(`Journey Reward! Unlocked "${unlockedWallpapers[0]}" wallpaper!`, false, 3600);
+    showStatusMessage(`Journey Reward! Unlocked "${newlyUnlocked[0]}" wallpaper!`, false, 3600);
+  } else if (masteryCoins > 0) {
+    feedback.playCoin();
+    showStatusMessage(`Mastery Level Up! +${masteryCoins} 🪙 chest!`, false, 3400);
   } else if (result.justUnlockedPowerups) {
     feedback.playUnlock();
     showStatusMessage('500+ pts! Rotate & Magnet Unlocked!', false, 3200);

@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { PIECES, PIECE_MAP, isRotationSymmetric, pickRandomPiece, rotatePiece90 } from '../src/pieces.js';
 import {
   COIN_BLOCK_REWARD,
-  COINS_PER_1000_MILESTONE,
   EXTRA_MAGNET_COST,
   EXTRA_ROTATE_COST,
   GRID_SIZE,
@@ -20,11 +19,13 @@ import {
   encodeBoardCell,
   findPotentialClears,
   getCellGrain,
+  getMilestoneReward,
   hasAnyValidMove,
   isCoinCellValue,
   placePiece,
   rotateTraySlot,
 } from '../src/engine.js';
+import { getJourneyStatus } from '../src/themes.js';
 
 test('piece catalog dimensions match cell coordinates and rotation preserves coinIndex', () => {
   assert.ok(PIECES.length > 25);
@@ -55,7 +56,7 @@ test('tighter scoring awards 10+pieceSize for single line and 30+pieceSize for d
 
   const single = placePiece(state, 0, 0, 0);
   assert.equal(single.result.comboCount, 1);
-  assert.equal(single.result.pointsEarned, 11); // 10 + 1 dot
+  assert.equal(single.result.pointsEarned, 11);
 
   const state2 = createGameState();
   for (let c = 1; c < 8; c++) state2.board[0][c] = 1;
@@ -66,17 +67,22 @@ test('tighter scoring awards 10+pieceSize for single line and 30+pieceSize for d
   assert.equal(preview.clearedCells.size, 15);
   const combo = placePiece(state2, 0, 0, 0);
   assert.equal(combo.result.comboCount, 2);
-  assert.equal(combo.result.pointsEarned, 31); // 30 + 1 dot
+  assert.equal(combo.result.pointsEarned, 31);
   assert.equal(combo.result.comboCoins, 1);
 });
 
-test('Coin Blocks award +5 coins when cleared and 1000-pt milestones award +25 coins', () => {
+test('Coin Blocks award +5 coins and escalating 1000-pt milestones award 25/35/50 coins', () => {
+  assert.equal(getMilestoneReward(1000), 25);
+  assert.equal(getMilestoneReward(2000), 35);
+  assert.equal(getMilestoneReward(3000), 50);
+
   const encoded = encodeBoardCell(3, true);
   assert.equal(isCoinCellValue(encoded), true);
   assert.equal(getCellGrain(encoded), 3);
 
   const state = createGameState();
-  state.score = 992;
+  state.score = 1992;
+  state.lastMilestoneRewarded = 1000;
   for (let c = 1; c < 8; c++) state.board[0][c] = c === 3 ? encoded : 1;
   state.tray = [
     { id: 'dot', cells: [[0, 0]], grains: [2], coinIndex: 0 },
@@ -85,14 +91,37 @@ test('Coin Blocks award +5 coins when cleared and 1000-pt milestones award +25 c
   ];
 
   const outcome = placePiece(state, 0, 0, 0);
-  assert.equal(outcome.state.score, 1003); // 992 + 11
+  assert.equal(outcome.state.score, 2003);
   assert.equal(outcome.result.coinBlocksCleared, 2);
   assert.equal(outcome.result.blockCoins, 2 * COIN_BLOCK_REWARD);
-  assert.equal(outcome.result.milestoneCoins, COINS_PER_1000_MILESTONE);
-  assert.equal(outcome.result.coinsEarned, 2 * COIN_BLOCK_REWARD + COINS_PER_1000_MILESTONE);
+  assert.equal(outcome.result.milestoneCoins, 35);
+  assert.equal(outcome.result.coinsEarned, 2 * COIN_BLOCK_REWARD + 35);
 });
 
-test('power-ups unlock at 500 points and coins can buy extra charges', () => {
+test('stepped Journey status calculates tier-local XP and Mastery levels', () => {
+  const lv1 = getJourneyStatus(['coast'], 1200);
+  assert.equal(lv1.level, 1);
+  assert.equal(lv1.wallpaper.id, 'sunset');
+  assert.equal(lv1.tierProgress, 1200);
+  assert.equal(lv1.tierSpan, 2500);
+
+  const lv2 = getJourneyStatus(['coast', 'sunset'], 4000);
+  assert.equal(lv2.level, 2);
+  assert.equal(lv2.wallpaper.id, 'mountains');
+  assert.equal(lv2.tierProgress, 1500); // 4000 - 2500
+  assert.equal(lv2.tierSpan, 5000);
+
+  const mastery = getJourneyStatus(['coast', 'sunset', 'mountains', 'sakura', 'aurora'], 40500);
+  assert.equal(mastery.isMastery, true);
+  assert.equal(mastery.level, 5);
+  assert.equal(mastery.tierProgress, 3000); // 40500 - 37500
+  assert.equal(mastery.tierSpan, 10000);
+});
+
+test('power-ups unlock at 500 points and coins can buy extra charges (45/65)', () => {
+  assert.equal(EXTRA_ROTATE_COST, 45);
+  assert.equal(EXTRA_MAGNET_COST, 65);
+
   const state = createGameState({ powerupsUnlocked: false });
   state.score = UNLOCK_SCORE - 4;
   state.tray = [{ id: 'sq2', grain: 1 }, { id: 'dot', grain: 1 }, { id: 'dot', grain: 1 }];
@@ -103,17 +132,16 @@ test('power-ups unlock at 500 points and coins can buy extra charges', () => {
   assert.equal(outcome.state.rotatesLeft, ROTATES_PER_GAME);
   assert.equal(outcome.state.magnetsLeft, MAGNETS_PER_GAME);
 
-  const poorBuy = buyPowerupCharge(outcome.state, 10, 'rotate');
-  assert.equal(poorBuy.ok, false);
+  assert.equal(buyPowerupCharge(outcome.state, 20, 'rotate').ok, false);
 
-  const boughtRot = buyPowerupCharge(outcome.state, 100, 'rotate');
+  const boughtRot = buyPowerupCharge(outcome.state, 150, 'rotate');
   assert.equal(boughtRot.ok, true);
-  assert.equal(boughtRot.coins, 100 - EXTRA_ROTATE_COST);
+  assert.equal(boughtRot.coins, 150 - EXTRA_ROTATE_COST);
   assert.equal(boughtRot.state.rotatesLeft, ROTATES_PER_GAME + 1);
 
   const boughtMag = buyPowerupCharge(boughtRot.state, boughtRot.coins, 'magnet');
   assert.equal(boughtMag.ok, true);
-  assert.equal(boughtMag.coins, 100 - EXTRA_ROTATE_COST - EXTRA_MAGNET_COST);
+  assert.equal(boughtMag.coins, 150 - EXTRA_ROTATE_COST - EXTRA_MAGNET_COST);
   assert.equal(boughtMag.state.magnetsLeft, MAGNETS_PER_GAME + 1);
 });
 

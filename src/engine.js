@@ -13,10 +13,21 @@ export const MAGNETS_PER_GAME = 2;
 
 // Coin economy & tightened Blockscapes-like scoring
 export const SCORE_MILESTONE_STEP = 1000;
-export const COINS_PER_1000_MILESTONE = 25;
+export const COIN_BLOCK_SPAWN_CHANCE = 0.14;
+export const COIN_BLOCK_MAX_ON_BOARD = 1;
 export const COIN_BLOCK_REWARD = 5;
-export const EXTRA_ROTATE_COST = 35;
-export const EXTRA_MAGNET_COST = 50;
+export const EXTRA_ROTATE_COST = 45;
+export const EXTRA_MAGNET_COST = 65;
+
+/**
+ * Escalating coin payout per 1,000-pt milestone crossed in a single run:
+ * 1,000 -> +25, 2,000 -> +35, 3,000+ -> +50 each.
+ */
+export function getMilestoneReward(milestoneScore) {
+  if (milestoneScore <= 1000) return 25;
+  if (milestoneScore <= 2000) return 35;
+  return 50;
+}
 
 /**
  * Creates an empty 8x8 board.
@@ -59,10 +70,11 @@ function countBoardCoinCells(board) {
 
 /**
  * Deals 3 wooden pieces, scaled by current score.
- * Occasionally attaches a Coin emblem to one block if board coin count < 2.
+ * Occasionally attaches a Coin emblem to one block (14% chance, max 1 on board).
  */
 export function dealTray(rng = Math.random, score = 0, existingBoardCoins = 0) {
-  const canSpawnCoin = existingBoardCoins < 2 && rng() < 0.34;
+  const canSpawnCoin =
+    existingBoardCoins < COIN_BLOCK_MAX_ON_BOARD && rng() < COIN_BLOCK_SPAWN_CHANCE;
   const coinSlot = canSpawnCoin ? Math.floor(rng() * 3) : -1;
 
   return [0, 1, 2].map((slotIdx) => {
@@ -276,13 +288,17 @@ export function placePiece(state, trayIndex, row, col, rng = Math.random) {
   const isNewBest = nextScore > state.bestScore;
   const nextBest = Math.max(state.bestScore, nextScore);
 
-  // Coin earnings: Coin Blocks (+5 each) + multi-line combo (+1/+3) + 1000-pt milestones (+25 each)
+  // Coin earnings: Coin Blocks (+5 each) + multi-line combo (+1/+3) + escalating 1000-pt milestones
   const comboCoins = comboCount >= 3 ? 3 : comboCount === 2 ? 1 : 0;
   const blockCoins = coinBlocksCleared * COIN_BLOCK_REWARD;
   const prevMilestone = state.lastMilestoneRewarded || 0;
   const currentMilestone = Math.floor(nextScore / SCORE_MILESTONE_STEP) * SCORE_MILESTONE_STEP;
-  const milestonesCrossed = Math.max(0, (currentMilestone - prevMilestone) / SCORE_MILESTONE_STEP);
-  const milestoneCoins = milestonesCrossed * COINS_PER_1000_MILESTONE;
+  let milestoneCoins = 0;
+  let milestonesCrossed = 0;
+  for (let m = prevMilestone + SCORE_MILESTONE_STEP; m <= currentMilestone; m += SCORE_MILESTONE_STEP) {
+    milestoneCoins += getMilestoneReward(m);
+    milestonesCrossed++;
+  }
   const coinsEarned = blockCoins + comboCoins + milestoneCoins;
 
   let powerupsUnlocked = state.powerupsUnlocked;
@@ -434,8 +450,10 @@ export function applyMagnet(state, centerRow, centerCol) {
 
   const prevMilestone = state.lastMilestoneRewarded || 0;
   const currentMilestone = Math.floor(nextScore / SCORE_MILESTONE_STEP) * SCORE_MILESTONE_STEP;
-  const milestoneCoins =
-    Math.max(0, (currentMilestone - prevMilestone) / SCORE_MILESTONE_STEP) * COINS_PER_1000_MILESTONE;
+  let milestoneCoins = 0;
+  for (let m = prevMilestone + SCORE_MILESTONE_STEP; m <= currentMilestone; m += SCORE_MILESTONE_STEP) {
+    milestoneCoins += getMilestoneReward(m);
+  }
   const coinsEarned = coinBlocksCleared * COIN_BLOCK_REWARD + milestoneCoins;
 
   const end = evaluateEndState(

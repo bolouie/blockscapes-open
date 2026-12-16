@@ -1,14 +1,17 @@
 import { GRID_SIZE } from './engine.js';
 
-const STORAGE_KEY = 'blockscapes_open_v3';
-const PREV_STORAGE_KEY = 'blockscapes_open_v2';
+const STORAGE_KEY = 'blockscapes_open_v4';
+const V3_STORAGE_KEY = 'blockscapes_open_v3';
+const V2_STORAGE_KEY = 'blockscapes_open_v2';
 
 const DEFAULT_DATA = {
   soundEnabled: true,
   hapticsEnabled: true,
   bestScore: 0,
+  legacyBestScore: 0,
   coins: 0,
   totalXp: 0,
+  lastMasteryLevelAwarded: 0,
   powerupsUnlocked: false,
   activeWallpaper: 'coast',
   activeMaterial: 'timber',
@@ -17,37 +20,42 @@ const DEFAULT_DATA = {
   currentGame: null,
 };
 
+function readJsonSafe(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function loadStorage() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
+    const current = readJsonSafe(STORAGE_KEY);
+    if (current) {
       return {
         ...structuredClone(DEFAULT_DATA),
-        ...parsed,
-        unlockedWallpapers: Array.isArray(parsed.unlockedWallpapers)
-          ? Array.from(new Set(['coast', ...parsed.unlockedWallpapers]))
+        ...current,
+        unlockedWallpapers: Array.isArray(current.unlockedWallpapers)
+          ? Array.from(new Set(['coast', ...current.unlockedWallpapers]))
           : ['coast'],
-        unlockedMaterials: Array.isArray(parsed.unlockedMaterials)
-          ? Array.from(new Set(['timber', ...parsed.unlockedMaterials]))
+        unlockedMaterials: Array.isArray(current.unlockedMaterials)
+          ? Array.from(new Set(['timber', ...current.unlockedMaterials]))
           : ['timber'],
       };
     }
 
-    // Migrate bestScore & powerup unlock status from v2 if present
-    const prevRaw = localStorage.getItem(PREV_STORAGE_KEY);
-    if (prevRaw) {
-      const prev = JSON.parse(prevRaw);
-      return {
-        ...structuredClone(DEFAULT_DATA),
-        soundEnabled: prev.soundEnabled ?? true,
-        hapticsEnabled: prev.hapticsEnabled ?? true,
-        bestScore: prev.bestScore || 0,
-        powerupsUnlocked: Boolean(prev.powerupsUnlocked),
-      };
-    }
+    // Clean v4 economy reset while keeping Legacy Best Record and audio/haptic preferences
+    const v3 = readJsonSafe(V3_STORAGE_KEY);
+    const v2 = readJsonSafe(V2_STORAGE_KEY);
+    const legacyBest = Math.max(v3?.bestScore || 0, v2?.bestScore || 0);
 
-    return structuredClone(DEFAULT_DATA);
+    return {
+      ...structuredClone(DEFAULT_DATA),
+      soundEnabled: v3?.soundEnabled ?? v2?.soundEnabled ?? true,
+      hapticsEnabled: v3?.hapticsEnabled ?? v2?.hapticsEnabled ?? true,
+      legacyBestScore: legacyBest,
+    };
   } catch {
     return structuredClone(DEFAULT_DATA);
   }

@@ -108,13 +108,13 @@
 
       <!-- Journey XP & Wallpaper Unlock Bar -->
       <div id="journey-card" class="journey-card">
-        <div class="journey-badge" title="Total Journey XP">★</div>
+        <div id="journey-badge" class="journey-badge" title="Journey Level">1</div>
         <div class="journey-bar-wrap">
           <div id="journey-fill" class="journey-fill" style="width: 0%"></div>
-          <span id="journey-text" class="journey-text">0 / 3,000</span>
+          <span id="journey-text" class="journey-text">0 / 2,500</span>
         </div>
         <button id="journey-preview-btn" class="journey-preview" type="button" title="Next Wallpaper Reward">
-          <span class="journey-preview-tag">NEXT</span>
+          <span id="journey-preview-tag" class="journey-preview-tag">NEXT</span>
         </button>
       </div>
 
@@ -288,8 +288,8 @@
       </div>
       <div id="shop-list" class="shop-list"></div>
       <div id="shop-boosters" class="shop-boosters" hidden>
-        <button id="buy-rotate-btn" class="booster-buy-btn" type="button">+1 Rotate (35 🪙)</button>
-        <button id="buy-magnet-btn" class="booster-buy-btn" type="button">+1 Magnet (50 🪙)</button>
+        <button id="buy-rotate-btn" class="booster-buy-btn" type="button">+1 Rotate (45 🪙)</button>
+        <button id="buy-magnet-btn" class="booster-buy-btn" type="button">+1 Magnet (65 🪙)</button>
       </div>
       <button id="close-shop-btn" class="secondary-btn" type="button">Done</button>
     </div>
@@ -300,9 +300,13 @@
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
       <h2 id="settings-title">Blockscapes Guide</h2>
       <p class="modal-sub">100% ad-free, offline 8×8 wooden block puzzle.</p>
+      <div id="legacy-record-box" class="legacy-record-box" hidden>
+        <span class="legacy-label">Legacy Best Record (Classic Scale)</span>
+        <strong id="legacy-best-val">🏆 7,852</strong>
+      </div>
       <ul class="info-list">
-        <li><strong>Earn Coins:</strong> Get <strong>+25 🪙</strong> every 1,000 pts, <strong>+5 🪙</strong> per cleared Coin Block, and bonus coins on multi-line combos!</li>
-        <li><strong>Spend Coins:</strong> Unlock new scenic Wallpapers, Block Materials, or buy extra Rotate/Magnet charges once unlocked.</li>
+        <li><strong>Earn Coins:</strong> Get <strong>+25 / +35 / +50 🪙</strong> at 1,000 / 2,000 / 3,000+ pts, <strong>+5 🪙</strong> per cleared Coin Block, and combo bonuses!</li>
+        <li><strong>Spend Coins:</strong> Unlock new scenic Wallpapers, Block Materials, or buy extra Rotate (45 🪙) &amp; Magnet (65 🪙) charges once unlocked.</li>
         <li><strong>Rotate &amp; Magnet:</strong> Reach <strong>500 pts</strong> in a game to unlock them; keep score <strong>200+</strong> or they re-lock on Game Over.</li>
       </ul>
       <div class="toggle-row">
